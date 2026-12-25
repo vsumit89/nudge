@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Nudge</title>
+    <link rel="stylesheet" href="nudge.tokens.css" />
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        width: 390px;
+        margin: 0;
+        background: var(--color-surface);
+        color: var(--color-ink);
+        font-family: var(--font-ui);
+        font-size: 14px;
+      }
+      button { font-family: inherit; cursor: pointer; transition: transform 120ms ease, background 120ms ease; }
+      button:active { transform: scale(0.98); }
+      .kbd {
+        display: inline-block;
+        padding: 2px 7px;
+        border-radius: var(--radius-sm);
+        background: var(--color-violet-tint);
+        color: var(--color-violet-dark);
+        font-family: var(--font-code);
+        font-size: 12px;
+        font-weight: 500;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

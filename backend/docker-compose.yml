@@ -1,0 +1,24 @@
+# Local Postgres for Nudge: `npm run db:up` from the repo root.
+
+# Explicit on purpose. Compose defaults to the folder name ("backend"), which
+# other local projects also use, and would then replace their containers.
+name: nudge
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: nudge
+      POSTGRES_PASSWORD: nudge
+      POSTGRES_DB: nudge
+    ports:
+      - "127.0.0.1:5435:5432" # 5432-5434 are taken by other local projects
+    volumes:
+      - nudge-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nudge"]
+      interval: 1s
+      retries: 30
+
+volumes:
+  nudge-db:

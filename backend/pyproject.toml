@@ -1,0 +1,25 @@
+[project]
+name = "nudge-backend"
+version = "0.1.0"
+requires-python = ">=3.13"
+# Direct dependencies, pinned exactly. uv.lock pins everything they pull in.
+dependencies = [
+    "fastapi==0.165.2",
+    "uvicorn==0.55.0",
+    "httpx==0.29.0",
+    "psycopg[binary]==3.3.9",
+    "psycopg-pool==3.3.3",
+    "pyjwt[crypto]==2.15.1",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv]
+# Supply-chain guard: never resolve a package version published after this date.
+exclude-newer = "2026-12-06T00:00:00Z"
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = [".", "tests"]
+testpaths = ["tests"]

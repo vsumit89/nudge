@@ -1,0 +1,84 @@
+{
+  "color": {
+    "$type": "color",
+    "violet": { "$value": "#5338E8", "$description": "Actions by you or the agent" },
+    "violet-dark": { "$value": "#3B22C4" },
+    "violet-tint": { "$value": "#EFEBFF" },
+    "marker": { "$value": "#FFD43B", "$description": "Notes and pins" },
+    "marker-tint": { "$value": "#FFF4C7" },
+    "ink": { "$value": "#17181C" },
+    "stone": { "$value": "#5E616B" },
+    "line": { "$value": "#DCD8CF" },
+    "paper": { "$value": "#F7F5F0" },
+    "surface": { "$value": "#FFFFFF" },
+    "success": { "$value": "#0B6B4A" },
+    "success-tint": { "$value": "#E5F5EE" },
+    "danger": { "$value": "#A3271B" },
+    "danger-tint": { "$value": "#FDECEA" },
+    "code-text": { "$value": "#F7F5F0" },
+    "code-name": { "$value": "#B9ACFF" },
+    "code-value": { "$value": "#FFE48A" },
+    "code-bad": { "$value": "#FF9A8F" },
+    "action": {
+      "primary": { "$value": "{color.violet}" },
+      "primary-text": { "$value": "{color.surface}" }
+    },
+    "text": {
+      "primary": { "$value": "{color.ink}" },
+      "secondary": { "$value": "{color.stone}" }
+    }
+  },
+  "font": {
+    "family": {
+      "$type": "fontFamily",
+      "display": { "$value": "'Bricolage Grotesque', Inter, sans-serif" },
+      "ui": { "$value": "Inter, system-ui, sans-serif" },
+      "code": { "$value": "'JetBrains Mono', ui-monospace, monospace" }
+    },
+    "size": {
+      "$type": "fontSize",
+      "xs": { "$value": "12px" },
+      "sm": { "$value": "13px" },
+      "md": { "$value": "15px" },
+      "lg": { "$value": "17px" },
+      "xl": { "$value": "22px" },
+      "2xl": { "$value": "32px" },
+      "3xl": { "$value": "48px" }
+    },
+    "weight": {
+      "$type": "fontWeight",
+      "regular": { "$value": 400 },
+      "medium": { "$value": 500 },
+      "semibold": { "$value": 600 },
+      "bold": { "$value": 700 }
+    }
+  },
+  "space": {
+    "$type": "dimension",
+    "1": { "$value": "4px" },
+    "2": { "$value": "8px" },
+    "3": { "$value": "12px" },
+    "4": { "$value": "16px" },
+    "5": { "$value": "20px" },
+    "6": { "$value": "24px" },
+    "8": { "$value": "32px" },
+    "10": { "$value": "40px" }
+  },
+  "radius": {
+    "$type": "dimension",
+    "sm": { "$value": "3px" },
+    "md": { "$value": "4px" },
+    "lg": { "$value": "6px" },
+    "xl": { "$value": "8px" },
+    "pin": { "$value": "50% 50% 50% 4px", "$description": "The pin-and-bubble mark" }
+  },
+  "shadow": {
+    "$type": "shadow",
+    "float": { "$value": "0 12px 32px rgba(0,0,0,.35)", "$description": "Only for things that float over the host app" }
+  },
+  "size": {
+    "$type": "dimension",
+    "control": { "$value": "44px", "$description": "Minimum touch target" },
+    "toolbar-button": { "$value": "44px" }
+  }
+}

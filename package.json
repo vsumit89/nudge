@@ -1,0 +1,28 @@
+{
+  "name": "nudge",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Annotate UI issues on staging, edit with design tokens, and route fixes through a swappable coding-agent worker.",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w @nudge/shared && npm run build -w @nudge/source && npm run build -w @nudge/dashboard && npm run build -w @nudge/playground && npm run build -w @nudge/extension",
+    "typecheck": "npm run typecheck -w @nudge/shared && npm run typecheck -w @nudge/source && npm run typecheck -w @nudge/dashboard && npm run typecheck -w @nudge/playground && npm run typecheck -w @nudge/extension",
+    "db:up": "docker compose -f backend/docker-compose.yml up -d --wait",
+    "db:migrate": "uv run --directory backend python -m app.migrate",
+    "dev:api": "uv run --directory backend uvicorn app.main:app --reload --reload-dir app --port 4000 --timeout-graceful-shutdown 2",
+    "test:api": "uv run --directory backend pytest -q",
+    "test:source": "npm test -w @nudge/source",
+    "test:extension": "npm test -w @nudge/extension",
+    "test:shared": "npm test -w @nudge/shared",
+    "dev:dashboard": "npm run dev -w @nudge/dashboard",
+    "dev:playground": "npm run build -w @nudge/source && npm run dev -w @nudge/playground",
+    "pack:source": "npm run build -w @nudge/source && npm pack -w @nudge/source --pack-destination packages/source",
+    "build:extension": "npm run build -w @nudge/extension"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
