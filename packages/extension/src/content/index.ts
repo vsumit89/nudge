@@ -1,4 +1,6 @@
-import type { NotePayload, Token } from '@nudge/shared';
+import type { NotePayload, ResolveRepoResponse, Token } from '@nudge/shared';
+import { filesBehind } from '@nudge/shared';
+import TOKENS_CSS from '../../../shared/tokens/nudge.tokens.css';
 import { mountCssEditor, type Trigger } from './css-editor';
 import {
   EDIT_CSS,
@@ -9,10 +11,23 @@ import {
   snapshotStyles,
   type EditState,
 } from './edit-panel';
+import { FONT_CSS, loadFonts } from './fonts';
 import { pageClasses, pageColors } from './page-css';
 import { GATE_CSS, gateHtml, type Gate } from './gate';
-import { escapeHtml, REVIEW_CSS, reviewHtml } from './review';
-import { MARKED, placeOf, shortSource } from './source';
+import { filesHtml, escapeHtml, REVIEW_CSS, reviewHtml } from './review';
+import { type InnerElement, placesInside, MARKED, placeOf, shortSource } from './source';
+
+/** What the background script answers. Which of these are there depends on the message. */
+interface Reply {
+  waits?: boolean; // sent, but someone has to approve it first
+  ok: boolean;
+  error?: string;
+  gate?: Gate;
+  resolved?: ResolveRepoResponse;
+  tokens?: Token[];
+  requestNumber?: number;
+  seesFiles?: boolean; // a Reviewer or Admin
+}
 
 type Mode = 'select' | 'box' | 'edit';
 
@@ -22,6 +37,7 @@ interface LocalNote {
   el: HTMLElement;
   text: string;
   box?: { x: number; y: number; w: number; h: number };
+  inside?: InnerElement[]; // what a box covered when it was drawn
   /** Set for 'edit' notes. Its preview stays on the page until the note is sent or removed. */
   edit?: EditState;
 }
@@ -56,129 +72,112 @@ function getSelector(el: HTMLElement): string {
 
 function buildOverlayCss(): string {
   return `
+    ${TOKENS_CSS.replace(':root', ':host')}
     :host {
       all: initial;
-      --color-violet: #5338E8;
-      --color-violet-dark: #3B22C4;
-      --color-violet-tint: #EFEBFF;
-      --color-violet-ring: #8B78FF;
-      --color-marker: #FFD43B;
-      --color-marker-tint: #FFF4C7;
-      --color-ink: #17181C;
-      --color-stone: #5E616B;
-      --color-line: #DCD8CF;
-      --color-paper: #F7F5F0;
-      --color-surface: #FFFFFF;
-      --color-success: #0B6B4A;
-      --color-success-tint: #E5F5EE;
-      --color-danger: #A3271B;
-      --color-danger-tint: #FDECEA;
-      --color-code-text: #F7F5F0;
-      --color-code-name: #B9ACFF;
-      --color-code-value: #FFE48A;
-      --color-code-bad: #FF9A8F;
+      color-scheme: dark;
       --color-google-blue: #4285F4;
       --color-google-green: #34A853;
       --color-google-yellow: #FBBC05;
       --color-google-red: #EA4335;
-      --font-display: 'Bricolage Grotesque', Inter, sans-serif;
-      --font-ui: Inter, system-ui, sans-serif;
-      --font-code: 'JetBrains Mono', ui-monospace, monospace;
-      --radius-sm: 3px;
-      --radius-md: 4px;
-      --radius-lg: 6px;
-      --radius-xl: 8px;
-      --radius-pin: 50% 50% 50% 4px;
-      --shadow-float: 0 12px 32px rgba(0, 0, 0, .35);
+      ${FONT_CSS}
       font-family: var(--font-ui);
       color: var(--color-ink);
     }
     * { box-sizing: border-box; }
     button { font-family: inherit; cursor: pointer; transition: transform 120ms ease, background 120ms ease; }
     button:active { transform: scale(0.97); }
+    /* A square panel with a mark in each corner. */
+    .panel { background: var(--color-surface); border: 1px solid var(--color-line); box-shadow: var(--shadow-float); }
+    .panel::after {
+      --mark: linear-gradient(var(--color-ink), var(--color-ink));
+      content: ''; position: absolute; inset: 0; pointer-events: none; background-repeat: no-repeat;
+      background-image: var(--mark), var(--mark), var(--mark), var(--mark);
+      background-position: 0 0, 100% 0, 0 100%, 100% 100%; background-size: 5px 5px;
+    }
     .layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483640; }
-    .hov { position: fixed; border: 2px dashed var(--color-violet-ring); border-radius: var(--radius-md); pointer-events: none; }
+    .hov { position: fixed; border: 2px dashed var(--color-violet-text); pointer-events: none; }
     .hov-tag {
-      position: fixed; background: var(--color-violet-ring); color: var(--color-surface);
-      font: 11px var(--font-code); padding: 2px 7px; border-radius: var(--radius-sm); white-space: nowrap;
+      position: fixed; background: var(--color-violet); color: var(--color-on-violet);
+      font: 12px var(--font-code); padding: 3px 7px; white-space: nowrap;
     }
-    .ring { position: fixed; border: 3px solid var(--color-violet-ring); border-radius: var(--radius-md); pointer-events: none; }
-    .bx { position: fixed; background: rgba(255, 212, 59, 0.16); border: 2px solid var(--color-marker); border-radius: var(--radius-md); pointer-events: none; }
+    .ring { position: fixed; border: 2px solid var(--color-violet); outline: 1px solid var(--color-violet-text); pointer-events: none; }
+    .bx { position: fixed; background: color-mix(in srgb, var(--color-marker) 16%, transparent); border: 2px solid var(--color-marker); pointer-events: none; }
     .pin {
-      position: fixed; width: 26px; height: 26px; border-radius: var(--radius-pin);
-      display: flex; align-items: center; justify-content: center;
-      font-size: 12px; font-weight: 700; box-shadow: 0 2px 6px rgba(0,0,0,.3); pointer-events: none;
+      position: fixed; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center;
+      font: 600 12px var(--font-code); box-shadow: 0 2px 6px rgba(0,0,0,.3); pointer-events: none;
     }
-    .pin.el { background: var(--color-violet); color: var(--color-surface); }
-    .pin.bx-pin { background: var(--color-marker); color: var(--color-ink); }
+    .pin.el { background: var(--color-violet); color: var(--color-on-violet); }
+    .pin.bx-pin { background: var(--color-marker); color: var(--color-on-marker); }
     .toolbar {
       position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
-      display: flex; align-items: center; gap: 4px; padding: 6px;
-      background: var(--color-surface); border-radius: var(--radius-md);
-      box-shadow: var(--shadow-float); pointer-events: auto; z-index: 2147483645;
+      display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 16px;
+      pointer-events: auto; z-index: 2147483645;
       transition: transform 220ms cubic-bezier(.2,.8,.2,1), opacity 180ms ease;
     }
     /* Centred in the space left of the edit panel, so it stays reachable. */
-    .toolbar.beside { left: calc((100vw - 388px) / 2); }
-    @media (max-width: 940px) { .toolbar.beside { display: none; } }
-    .toolbar.hide { opacity: 0; transform: translate(-50%, 36px); pointer-events: none; }
-    .brand { display: flex; align-items: center; gap: 7px; font-family: var(--font-display); font-weight: 700; font-size: 18px; padding: 0 10px; }
-    .mark { width: 18px; height: 18px; border-radius: var(--radius-pin); background: var(--color-violet); display: inline-flex; align-items: center; justify-content: center; }
-    .mark i { width: 6px; height: 6px; border-radius: 50%; background: var(--color-marker); display: block; }
-    .tb {
-      height: 40px; min-width: 40px; padding: 0 12px; border: 0; border-radius: var(--radius-md);
-      background: transparent; color: var(--color-ink); font-size: 13px; font-weight: 500;
-      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-    }
-    .tb.active { background: var(--color-violet-tint); color: var(--color-violet); font-weight: 600; }
-    .divider { width: 1px; height: 22px; background: var(--color-line); margin: 0 4px; }
-    .count { font-size: 13px; color: var(--color-stone); padding: 0 8px; white-space: nowrap; }
+    .toolbar.beside { left: calc((100vw - 416px) / 2); }
+    /* No room beside it: the panel ends above the toolbar instead. */
+    @media (max-width: 960px) { .toolbar.beside { left: 50%; } .edit-panel.panel { bottom: 92px; } }
+    @media (max-width: 600px) { .toolbar { gap: 10px; padding-left: 10px; } }
+    .toolbar.hide { opacity: 0; transform: translate(-50%, 36px); pointer-events: none; visibility: hidden; transition: transform 220ms, opacity 180ms, visibility 0s 220ms; }
+    .brand { display: flex; align-items: center; gap: 8px; font: 600 15px var(--font-code); letter-spacing: .04em; text-transform: uppercase; padding-right: 6px; }
+    .mark { width: 14px; height: 14px; flex: none; border-radius: var(--radius-pin); background: var(--color-violet); }
+    .modes { display: flex; gap: 4px; }
+    .tb { height: 36px; min-width: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--color-stone); font: 14px var(--font-ui); }
+    .tb:hover { background: var(--color-raised); color: var(--color-ink); }
+    .tb.active { background: var(--color-raised); color: var(--color-ink); box-shadow: inset 0 -2px 0 var(--color-violet-text); }
+    .count { font-size: 13px; color: var(--color-stone); white-space: nowrap; }
+    .count:empty { display: none; }
+    /* Sits on a hard edge, and pushes down onto it. */
     .send-btn {
-      height: 40px; padding: 0 18px; border: 0; border-radius: var(--radius-md);
-      background: var(--color-violet); color: var(--color-surface); font-size: 14px; font-weight: 600;
+      height: 36px; padding: 0 16px; border: 0; margin-right: 3px; background: var(--color-violet); color: var(--color-on-violet);
+      font: 600 13px var(--font-code); box-shadow: var(--shadow-press-sm); white-space: nowrap;
     }
     .send-btn:hover { background: var(--color-violet-dark); }
+    .send-btn:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: none; }
     .pop {
       position: fixed; width: 370px; max-width: calc(100vw - 24px);
-      background: var(--color-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-float);
-      pointer-events: auto; overflow: hidden; z-index: 2147483646;
+      pointer-events: auto; z-index: 2147483646;
     }
-    .pop-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--color-paper); }
+    :host(:not([data-files])) :is(.src, .files, #ep-src) { display: none; }
+    .pop .files { padding: 10px 14px 0; }
+    .pop-head { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-bottom: 1px solid var(--color-line-soft); }
+    .pop-head strong { font-size: 14px; font-weight: 500; }
     .chip {
-      margin-left: auto; font: 11px var(--font-code); color: var(--color-violet);
-      background: var(--color-violet-tint); padding: 3px 8px; border-radius: var(--radius-md);
+      margin-left: auto; font: 11.5px var(--font-code); color: var(--color-violet-soft);
+      background: var(--color-violet-tint); padding: 3px 8px;
       max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
     .pop textarea {
-      width: calc(100% - 28px); margin: 10px 14px; min-height: 76px; padding: 10px 12px;
-      border: 1.5px solid var(--color-violet-ring); border-radius: var(--radius-md);
+      display: block; width: 100%; margin: 0; min-height: 84px; padding: 14px 16px; border: 0; outline: 0; background: transparent;
       font: 15px/1.45 var(--font-ui); color: var(--color-ink); resize: vertical;
     }
+    textarea::placeholder, input::placeholder { color: var(--color-faint); opacity: 1; }
     .pop-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 0 14px 14px; }
-    .btn-ghost { height: 36px; padding: 0 14px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-stone); font-size: 13px; }
-    .btn-ink { height: 36px; padding: 0 16px; border: 0; border-radius: var(--radius-md); background: var(--color-ink); color: var(--color-surface); font-size: 13px; font-weight: 600; }
-    .edit-panel {
-      position: fixed; top: 16px; right: 16px; bottom: 16px; width: 372px; max-width: calc(100vw - 32px);
-      background: var(--color-surface); border-radius: var(--radius-xl); box-shadow: var(--shadow-float);
-      pointer-events: auto; display: flex; flex-direction: column; overflow: hidden; z-index: 2147483646;
-    }
-    .ep-head { padding: 15px 18px; border-bottom: 1px solid var(--color-paper); display: flex; flex-direction: column; gap: 5px; }
-    .ep-body { flex: 1; overflow-y: auto; padding: 12px 18px; display: flex; flex-direction: column; gap: 12px; }
-    .ep-lbl { font-size: 12px; font-weight: 600; color: var(--color-stone); }
-    .ep-input {
-      width: 100%; height: 38px; border: 1px solid var(--color-line); border-radius: var(--radius-md);
-      padding: 0 12px; font: 13.5px var(--font-ui); color: var(--color-ink);
-    }
-    .ep-changes { border: 1px solid var(--color-paper); border-radius: var(--radius-md); overflow: hidden; font: 11.5px/1.6 var(--font-code); }
-    .ep-ch-row { padding: 4px 10px; border-bottom: 1px solid var(--color-paper); display: flex; gap: 6px; flex-wrap: wrap; }
-    .ep-foot { padding: 12px 18px; border-top: 1px solid var(--color-paper); background: var(--color-paper); display: flex; gap: 8px; }
+    .btn-ghost { height: 36px; padding: 0 12px; border: 0; background: transparent; color: var(--color-stone); font: 13px var(--font-code); }
+    .btn-ghost:hover { background: var(--color-raised); color: var(--color-ink); }
+    .btn-ink { height: 36px; padding: 0 16px; border: 0; background: var(--color-ink); color: var(--color-paper); font: 600 13px var(--font-code); }
+    .btn-ink:hover { background: color-mix(in srgb, var(--color-ink) 85%, var(--color-paper)); }
+    .rv-text:hover { border-color: var(--color-stone); }
+    .ep-changes { border: 1px solid var(--color-line); font: 12px/1.6 var(--font-code); }
+    .ep-ch-row { padding: 5px 10px; border-bottom: 1px solid var(--color-line-row); display: flex; gap: 6px; flex-wrap: wrap; overflow-wrap: anywhere; }
+    .ep-ch-row:last-child { border-bottom: 0; }
+    .ep-ch-row strong { font-weight: 400; }
     .toast {
-      position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
-      background: var(--color-surface); color: var(--color-ink); border-radius: var(--radius-md);
-      padding: 9px 18px; font-size: 13.5px; font-weight: 500; box-shadow: var(--shadow-float);
+      position: fixed; top: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+      background: var(--color-surface); color: var(--color-ink); border: 1px solid var(--color-line); max-width: calc(100vw - 32px);
+      padding: 9px 16px; font: 13px/1.5 var(--font-code); box-shadow: var(--shadow-float);
       z-index: 2147483647; opacity: 0; transition: opacity 180ms ease; pointer-events: none;
     }
     .toast.show { opacity: 1; }
+    @media (min-width: 961px) { :has(> .toolbar.beside) > .toast { left: calc((100vw - 416px) / 2); max-width: calc(100vw - 448px); } }
+    /* Blocks that light up one after another while we wait. */
+    .wait { display: none; gap: 2px; flex: none; }
+    .toast.busy .wait { display: flex; }
+    .wait i { width: 7px; height: 12px; background: var(--color-violet-text); animation: wait 1s steps(1) infinite; }
+    .wait i:nth-child(2) { animation-delay: .12s; } .wait i:nth-child(3) { animation-delay: .24s; } .wait i:nth-child(4) { animation-delay: .36s; }
+    @keyframes wait { 0% { opacity: 1; } 50% { opacity: .2; } }
     ${REVIEW_CSS}
     ${EDIT_CSS}
     ${GATE_CSS}
@@ -201,17 +200,18 @@ if (!document.getElementById(HOST_ID)) {
     <div class="layer" id="marks"></div>
     <div id="popwrap"></div>
     <div id="editwrap"></div>
-    <dialog class="review" id="review" aria-labelledby="rv-title"></dialog>
-    <div class="toast" id="toast"></div>
+    <dialog class="review panel" id="review" aria-labelledby="rv-title"></dialog>
+    <div class="toast" id="toast" role="status"><span class="wait" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="toast-text"></span></div>
     <div id="gatewrap"></div>
-    <div class="toolbar hide" id="toolbar">
-      <span class="brand"><span class="mark"><i></i></span>nudge</span>
+    <div class="toolbar panel hide" id="toolbar">
+      <span class="mark" title="Nudge"></span>
+      <span class="modes" role="group" aria-label="Tool">
       <button class="tb active" id="m-sel" type="button" aria-label="Select element">Note</button>
       <button class="tb" id="m-box" type="button" aria-label="Draw box">Box</button>
       <button class="tb" id="m-edit" type="button" aria-label="Direct edit mode">Edit</button>
-      <span class="divider"></span>
-      <span class="count" id="note-cnt">0 notes</span>
-      <button class="send-btn" id="send-btn" type="button">Review and send</button>
+      </span>
+      <span class="count" id="note-cnt"></span>
+      <button class="send-btn" id="send-btn" type="button" aria-label="Review and send">Review</button>
       <button class="icon-btn" id="close-btn" type="button" aria-label="Close Nudge" title="Close Nudge and use the page (Alt+N)">×</button>
     </div>
   `;
@@ -225,22 +225,33 @@ if (!document.getElementById(HOST_ID)) {
   let repoId = '';
   let contextProblem = '';
   let tokens: Token[] = [];
-  let pending: { el: HTMLElement; kind: 'element' | 'box'; box?: { x: number; y: number; w: number; h: number } } | null = null;
+  let pending: {
+    el: HTMLElement;
+    kind: 'element' | 'box';
+    box?: { x: number; y: number; w: number; h: number };
+    inside?: InnerElement[];
+  } | null = null;
   let drag: { x0: number; y0: number; x1: number; y1: number } | null = null;
   let editState: EditState | null = null;
 
-  const flash = (msg: string) => {
+  let toastTimer = 0;
+  /** Shows a message for a moment. A busy one stays, with moving blocks, until the next message. */
+  const flash = (msg: string, busy = false) => {
     const t = $('toast');
-    t.textContent = msg;
+    $('toast-text').textContent = msg;
+    t.classList.toggle('busy', busy);
     t.classList.add('show');
-    window.setTimeout(() => t.classList.remove('show'), 2200);
+    window.clearTimeout(toastTimer);
+    if (!busy) toastTimer = window.setTimeout(endFlash, 2200);
   };
+  const endFlash = () => $('toast').classList.remove('show');
 
-  /** Sends a message to the extension's background script. */
-  const ask = (msg: object, reply: (res: any) => void) => {
+  /** Sends a message to the extension's background script. The reply is null when it couldn't answer. */
+  const ask = (msg: object, reply: (res: Reply | null) => void) => {
     try {
       chrome.runtime.sendMessage(msg, (res) => reply(chrome.runtime.lastError ? null : res));
     } catch {
+      opening = false;
       flash('Nudge was updated. Refresh this page to use it.');
     }
   };
@@ -264,6 +275,7 @@ if (!document.getElementById(HOST_ID)) {
       if (!active && !opening) return; // closed while we waited
       if (res?.gate) {
         opening = false;
+        endFlash();
         if (active) hide();
         if (gate !== res.gate) showGate(res.gate);
         return;
@@ -272,6 +284,8 @@ if (!document.getElementById(HOST_ID)) {
         repoId = res.resolved?.repo?.id ?? '';
         contextProblem = repoId ? '' : "This page isn't connected to a repo in Nudge yet. Add its URL under Repos.";
         if (Array.isArray(res.tokens)) tokens = res.tokens;
+        // Files are always sent to the agent. Requesters just don't have to look at them.
+        host.toggleAttribute('data-files', res.seesFiles === true);
       } else {
         contextProblem = res?.error || 'Could not reach the Nudge API.';
       }
@@ -294,6 +308,8 @@ if (!document.getElementById(HOST_ID)) {
   const open = () => {
     if (active) return;
     opening = true;
+    flash('Opening Nudge…', true);
+    loadFonts();
     loadContext();
   };
 
@@ -311,6 +327,7 @@ if (!document.getElementById(HOST_ID)) {
 
   const close = () => {
     opening = false;
+    endFlash();
     showGate(null);
     if (!active) return;
     closeEditPanel(); // changes that weren't kept are dropped
@@ -337,7 +354,7 @@ if (!document.getElementById(HOST_ID)) {
       $('marks').innerHTML = '';
       return;
     }
-    $('note-cnt').textContent = notes.length === 1 ? '1 note' : `${notes.length} notes`;
+    $('note-cnt').textContent = notes.length ? `${notes.length} ${notes.length === 1 ? 'note' : 'notes'}` : '';
     const html = notes
       .map((n, i) => {
         if (n.kind === 'box' && n.box) {
@@ -358,31 +375,36 @@ if (!document.getElementById(HOST_ID)) {
   };
 
   const openPopover = (el: HTMLElement, kind: 'element' | 'box', box?: { x: number; y: number; w: number; h: number }) => {
-    pending = { el, kind, box };
+    pending = { el, kind, box, inside: box && placesInside(box, el) };
     const r = box ?? { x: el.getBoundingClientRect().left, y: el.getBoundingClientRect().top, w: el.getBoundingClientRect().width, h: el.getBoundingClientRect().height };
     const left = Math.max(12, Math.min(r.x, window.innerWidth - 384));
     const top = Math.max(16, Math.min(r.y + r.h + 14, window.innerHeight - 250));
     const { source } = placeOf(el);
+    const files = filesBehind(pending.inside ?? []);
     $('popwrap').innerHTML = `
-      <div class="pop" style="left:${left}px;top:${top}px">
+      <div class="pop panel" style="left:${left}px;top:${top}px">
         <div class="pop-head">
           <span class="pin ${kind === 'box' ? 'bx-pin' : 'el'}" style="position:static;width:24px;height:24px">${notes.length + 1}</span>
-          <strong style="font-size:14px">${escapeHtml(getName(el))}</strong>
-          <span class="chip" title="${escapeHtml(source)}">${escapeHtml(shortSource(source))}</span>
+          <strong>${kind === 'box' ? 'Everything in this box' : escapeHtml(getName(el))}</strong>
+          ${kind === 'box' ? '' : `<span class="chip src" title="${escapeHtml(source)}">${escapeHtml(shortSource(source))}</span>`}
         </div>
+        ${kind === 'box' ? filesHtml(files) : ''}
         <textarea id="pop-ta" placeholder="What should change?"></textarea>
         <div class="pop-foot">
           <button class="btn-ghost" id="pop-cancel" type="button">Cancel</button>
           <button class="btn-ink" id="pop-add" type="button">Add note</button>
         </div>
       </div>`;
+    // A long list of files makes it taller: keep all of it on the screen.
+    const pop = $('popwrap').firstElementChild as HTMLElement;
+    pop.style.top = `${Math.max(16, Math.min(top, window.innerHeight - pop.offsetHeight - 16))}px`;
     const ta = shadow.getElementById('pop-ta') as HTMLTextAreaElement;
     ta.focus();
     shadow.getElementById('pop-cancel')!.addEventListener('click', closePopover);
     shadow.getElementById('pop-add')!.addEventListener('click', () => {
       const text = ta.value.trim();
       if (!text || !pending) return;
-      notes.push({ id: `n_${++noteSeq}`, kind: pending.kind, el: pending.el, text, box: pending.box });
+      notes.push({ id: `n_${++noteSeq}`, kind: pending.kind, el: pending.el, text, box: pending.box, inside: pending.inside });
       closePopover();
       drawMarks();
     });
@@ -497,7 +519,15 @@ if (!document.getElementById(HOST_ID)) {
         updateEdit();
       },
     });
+    const pick = $('ep-target') as HTMLDetailsElement;
+    pick.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !pick.open) return;
+      e.stopPropagation(); // closes only the list
+      pick.open = false;
+      pick.querySelector('summary')!.focus();
+    });
     panel.addEventListener('click', (e) => {
+      if (!pick.contains(e.target as Node)) pick.open = false;
       const { begin, scope, class: className, unclass } = (e.target as HTMLElement).closest('button')?.dataset ?? {};
       if (begin) return editor.begin(begin as Trigger);
       if (scope) st.target = { scope: scope as 'instance' | 'component' };
@@ -506,6 +536,7 @@ if (!document.getElementById(HOST_ID)) {
         st.classes = st.classes.filter((c) => c !== unclass);
         if (st.target.scope === 'class' && st.target.className === unclass) st.target = { scope: 'instance' };
       } else return;
+      pick.open = false;
       updateEdit();
       editor.focus();
     });
@@ -515,6 +546,11 @@ if (!document.getElementById(HOST_ID)) {
         updateEdit();
       });
     onInput('ep-text', (v) => (st.text = v));
+    shadow.getElementById('ep-text')?.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      e.preventDefault(); // like a page title: Enter goes on to the page
+      editor.focus();
+    });
     onInput('ep-note', (v) => (st.note = v));
 
     $('ep-close').addEventListener('click', closeEditPanel);
@@ -524,15 +560,7 @@ if (!document.getElementById(HOST_ID)) {
       updateEdit();
     });
     $('ep-keep').addEventListener('click', () => {
-      flash(keepEdit() ? 'Change kept · Click another element to edit it' : 'Nothing changed on that element.');
-    });
-    $('ep-send').addEventListener('click', () => {
-      if (!editChanges(st, tokens).length) {
-        flash('Change something first.');
-        return;
-      }
-      keepEdit();
-      openReview();
+      if (keepEdit()) flash('Change kept · Click another element to edit it');
     });
     refreshEditPanel(shadow, st, tokens, knownClasses);
     editor.focus();
@@ -574,8 +602,9 @@ if (!document.getElementById(HOST_ID)) {
     const items = notes.map((n) => ({
       id: n.id,
       kind: n.kind,
-      name: getName(n.el),
+      name: n.kind === 'box' ? 'Everything in this box' : getName(n.el),
       source: placeOf(n.el, n.edit?.target.scope === 'component').source,
+      files: n.kind === 'box' ? filesBehind(n.inside ?? []) : undefined,
       text: n.text,
       target: n.edit?.target,
       changes: n.edit && editChanges(n.edit, tokens),
@@ -649,7 +678,7 @@ if (!document.getElementById(HOST_ID)) {
           kind: 'box',
           text: n.text.trim(),
           box: n.box,
-          elementsInside: [{ source: element.source, tag: element.tag }],
+          elementsInside: n.inside ?? [],
         };
       }
       return { kind: 'element', text: n.text.trim(), element };
@@ -672,20 +701,22 @@ if (!document.getElementById(HOST_ID)) {
     sending = true;
     applyPreviews(false);
     review.close();
-    flash('Sending…');
+    flash('Sending…', true);
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
 
     ask({ type: 'NUDGE_SUBMIT_REQUEST', payload }, (res) => {
       sending = false;
       if (res?.gate) {
+        endFlash();
         hide(); // nothing was sent, and the notes stay
         showGate(res.gate);
       } else if (res?.ok) {
-        flash(`Sent to agent · Request #${res.requestNumber}`);
+        flash(res.waits ? `Request #${res.requestNumber} sent · waiting for approval` : `Sent to agent · Request #${res.requestNumber}`);
         notes = [];
         drawMarks();
         applyPreviews();
       } else {
+        endFlash();
         applyPreviews();
         // Nothing was sent: bring the list back so no work is lost.
         renderReview(res?.error || 'Could not reach the Nudge API.');
@@ -719,7 +750,7 @@ if (!document.getElementById(HOST_ID)) {
       const r = el.getBoundingClientRect();
       $('hl').innerHTML = `
         <div class="hov" style="left:${r.left - 4}px;top:${r.top - 4}px;width:${r.width + 8}px;height:${r.height + 8}px"></div>
-        <div class="hov-tag" style="left:${r.left - 4}px;top:${Math.max(4, r.top - 26)}px">${escapeHtml(el.tagName.toLowerCase())} · ${escapeHtml(shortSource(placeOf(el).source))}</div>`;
+        <div class="hov-tag" style="left:${r.left - 4}px;top:${Math.max(4, r.top - 26)}px">${escapeHtml(el.tagName.toLowerCase())}<span class="src"> · ${escapeHtml(shortSource(placeOf(el).source))}</span></div>`;
     },
     true
   );
@@ -809,7 +840,8 @@ if (!document.getElementById(HOST_ID)) {
   window.addEventListener('resize', drawMarks);
 
   if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
-    chrome.runtime.onMessage.addListener((msg) => {
+    chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+      reply(true); // so the popup knows this page has Nudge
       if (msg.type === 'NUDGE_TOGGLE') {
         if (msg.force ?? !(active || gate)) open();
         else close();

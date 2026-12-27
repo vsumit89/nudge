@@ -39,7 +39,7 @@ export function TokenDialog({
   const taken = others.some((t) => t.name === next.name);
   const users = token ? tokensUsing(others, token.name) : [];
   const hex = /^#[0-9a-f]{6}$/i.test(next.value) ? next.value : null;
-  const label = 'mb-1.5 block text-xs text-muted-foreground';
+  const label = 'mb-1.5 block font-mono text-xs text-muted-foreground';
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -82,7 +82,7 @@ export function TokenDialog({
                   onChange={(e) => setValue(e.target.value)}
                   aria-label="Pick a colour"
                   title="Pick a colour"
-                  className="h-10 w-10 flex-none cursor-pointer rounded-md border border-input bg-card p-1"
+                  className="h-10 w-10 flex-none cursor-pointer border border-input bg-card p-1"
                 />
               )}
             </div>
@@ -105,7 +105,7 @@ export function TokenDialog({
             </Select>
           </div>
           {users.length > 0 && (
-            <p className="rounded-md bg-marker-tint px-3 py-2 text-[13px] leading-relaxed text-marker-text">
+            <p className="border border-marker-line bg-marker-tint px-3 py-2 text-[13px] leading-relaxed text-marker">
               Used by {users.map((t) => t.name).slice(0, 4).join(', ')}
               {users.length > 4 && ` and ${users.length - 4} more`}. A new name is updated there too. Deleting it breaks them.
             </p>
@@ -124,7 +124,7 @@ export function TokenDialog({
             <Button type="button" variant="ghost" size="sm" onClick={onClose} className="ml-auto">
               Cancel
             </Button>
-            <Button type="submit" size="sm" disabled={busy || taken || !next.name || !next.value}>
+            <Button type="submit" size="sm" busy={busy} disabled={taken || !next.name || !next.value}>
               {busy ? 'Saving…' : token ? 'Save' : 'Add token'}
             </Button>
           </div>

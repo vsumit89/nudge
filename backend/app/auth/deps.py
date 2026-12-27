@@ -31,12 +31,19 @@ async def current_user(request: Request, conn: Conn) -> dict:
 CurrentUser = Annotated[dict, Depends(current_user)]
 
 
+APPROVERS = ("Reviewer", "Admin")  # who may start a run, and merge
+
+
 @dataclass(frozen=True)
 class OrgMember:
     org_id: UUID
     user_id: UUID
     name: str
     role: str
+
+    @property
+    def can_approve(self) -> bool:
+        return self.role in APPROVERS
 
 
 async def active_membership(conn, user: dict) -> dict | None:
@@ -70,5 +77,5 @@ def _require(*roles: str):
     return Depends(check)
 
 
-Reviewer = Annotated[OrgMember, _require("Reviewer", "Admin")]
+Reviewer = Annotated[OrgMember, _require(*APPROVERS)]
 Admin = Annotated[OrgMember, _require("Admin")]

@@ -14,12 +14,12 @@ const GOOGLE = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="tru
 export function gateHtml(gate: Gate, notes: number): string {
   const [title, text, button] =
     gate === 'signed_out'
-      ? ['Sign in to use Nudge', 'You need an account to leave notes and edit this page.', `<span class="g-logo">${GOOGLE}</span>Continue with Google`]
+      ? ['Sign in to use Nudge', 'You need an account to leave notes and edit this page.', `${GOOGLE}Continue with Google`]
       : ['Finish setting up Nudge', 'Create or join an organization first. It takes a minute.', 'Open Nudge'];
   const kept = notes ? ` Your ${notes === 1 ? 'note is' : `${notes} notes are`} kept.` : '';
-  return `<section class="gate" role="dialog" aria-labelledby="gate-title">
+  return `<section class="gate panel" role="dialog" aria-labelledby="gate-title">
     <button type="button" class="icon-btn" id="gate-close" aria-label="Close Nudge" title="Close (Esc)">×</button>
-    <span class="brand"><span class="mark"><i></i></span>nudge</span>
+    <span class="brand"><span class="mark"></span>Nudge</span>
     <h2 id="gate-title">${title}</h2>
     <p>${escapeHtml(text + kept)}</p>
     <button type="button" class="gate-btn" id="gate-go">${button}</button>
@@ -29,21 +29,19 @@ export function gateHtml(gate: Gate, notes: number): string {
 export const GATE_CSS = `
   .gate {
     position: fixed; left: 50%; bottom: 20px; width: 340px; max-width: calc(100vw - 24px); padding: 20px;
-    transform: translateX(-50%); background: var(--color-surface); border-radius: var(--radius-xl);
-    box-shadow: var(--shadow-float); pointer-events: auto; z-index: 2147483645;
+    transform: translateX(-50%); pointer-events: auto; z-index: 2147483645;
     animation: gate-in 200ms cubic-bezier(.2,.8,.2,1);
   }
   @keyframes gate-in { from { opacity: 0; transform: translate(-50%, 12px); } }
   .gate .brand { padding: 0; }
   .gate .icon-btn { position: absolute; top: 12px; right: 12px; }
-  .gate h2 { margin: 16px 0 4px; font: 700 20px/1.2 var(--font-display); }
-  .gate p { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--color-stone); }
+  .gate h2 { margin: 18px 0 8px; font: 900 32px/1.05 var(--font-display); }
+  .gate p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--color-stone); }
   .gate-btn {
-    margin-top: 16px; width: 100%; height: 44px; border: 0; border-radius: var(--radius-md); background: var(--color-ink);
-    color: var(--color-surface); font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 10px;
+    margin-top: 16px; width: 100%; height: 44px; border: 0; background: var(--color-ink);
+    color: var(--color-paper); font: 600 14px var(--font-code); display: flex; align-items: center; justify-content: center; gap: 10px;
   }
-  .gate-btn:hover { background: color-mix(in srgb, var(--color-ink) 85%, var(--color-surface)); }
-  .gate-btn:focus-visible { outline: 3px solid var(--color-violet-ring); outline-offset: 2px; }
-  .g-logo { width: 24px; height: 24px; border-radius: var(--radius-sm); background: var(--color-surface); display: grid; place-items: center; }
+  .gate-btn:hover { background: color-mix(in srgb, var(--color-ink) 85%, var(--color-paper)); }
+  .gate-btn:focus-visible { outline: 2px solid var(--color-violet-text); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) { .gate { animation: none; } }
 `;

@@ -24,11 +24,11 @@ export function UserMenu() {
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={me.invites.length ? 'Account menu, you have invites' : 'Account menu'}
-        className="relative rounded-full transition-transform duration-150 hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+        className="relative rounded-full transition-transform duration-150 hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Avatar name={me.user.name || me.user.email} url={me.user.avatarUrl} />
         {me.invites.length > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-card bg-destructive" />
+          <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-background bg-destructive" />
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent>
@@ -36,7 +36,7 @@ export function UserMenu() {
         {me.orgs.map((org) => (
           <DropdownMenuItem key={org.id} onSelect={() => org.id !== me.org?.id && void switchOrg(org.id)}>
             <span className="flex-1 truncate">{org.name}</span>
-            {org.id === me.org?.id && <Check className="h-4 w-4 text-primary" aria-label="Current" />}
+            {org.id === me.org?.id && <Check className="h-4 w-4 text-violet-text" aria-label="Current" />}
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />

@@ -5,6 +5,7 @@ import type { CodeHostInfo, RepoRecord } from '@nudge/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api, connectHostUrl } from '../api';
+import { Loading } from './Loading';
 import { RepoPicker, type PickedRepo } from './RepoPicker';
 
 /** What ?connected= says after coming back from the code host. */
@@ -15,7 +16,7 @@ const RESULTS: Record<string, string> = {
   failed: 'GitHub didn\u2019t answer as expected. Please try again.',
 };
 
-const linkClass = 'underline underline-offset-2 transition-colors hover:text-foreground';
+const linkClass = 'text-link';
 
 /** Connect a repo from GitHub, or type its name when that isn't possible yet. */
 export function ConnectRepoForm({
@@ -50,9 +51,10 @@ export function ConnectRepoForm({
   }, []);
 
   if (!host) {
+    if (!error) return <Loading label="checking your GitHub access" className="py-8" />;
     return (
-      <p role="status" className="py-6 text-center text-sm text-muted-foreground">
-        {error || 'Loading\u2026'}
+      <p role="alert" className="py-6 text-center text-sm text-destructive">
+        {error}
       </p>
     );
   }
@@ -75,7 +77,7 @@ export function ConnectRepoForm({
   };
 
   const notice = result && (
-    <p role="status" className="animate-card-in rounded-md bg-marker-tint px-3 py-2 text-[13px] leading-relaxed text-marker-text">
+    <p role="status" className="animate-card-in border border-marker-line bg-marker-tint px-3 py-2 text-[13px] leading-relaxed text-marker">
       {result}
     </p>
   );
@@ -84,7 +86,7 @@ export function ConnectRepoForm({
     return (
       <div className="flex flex-col gap-4">
         {notice}
-        <Button variant="dark" asChild>
+        <Button className="shadow-press" asChild>
           <a href={connectHostUrl(host.id, returnTo)}>
             <Github className="h-4 w-4" aria-hidden="true" />
             Connect {host.name}
@@ -94,7 +96,7 @@ export function ConnectRepoForm({
           You choose which repos Nudge can use. It opens pull requests and never merges by itself.
         </p>
         <div className="flex items-center justify-between gap-3">
-          <button type="button" onClick={() => setTyping(true)} className={`text-[13px] text-muted-foreground ${linkClass}`}>
+          <button type="button" onClick={() => setTyping(true)} className={`text-[13px] ${linkClass}`}>
             Type a repo name instead
           </button>
           {secondary}
@@ -108,12 +110,12 @@ export function ConnectRepoForm({
       {notice}
       {typing ? (
         <div>
-          <label htmlFor="repo-name" className="mb-1.5 block text-xs text-muted-foreground">
+          <label htmlFor="repo-name" className="mb-1.5 block font-mono text-xs text-muted-foreground">
             Repository (owner/name)
           </label>
           <Input id="repo-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="acme/web" className="font-mono" required />
           {host.configured ? (
-            <button type="button" onClick={() => setTyping(false)} className={`mt-2 text-[13px] text-muted-foreground ${linkClass}`}>
+            <button type="button" onClick={() => setTyping(false)} className={`mt-2 text-[13px] ${linkClass}`}>
               Use {host.name} instead
             </button>
           ) : (
@@ -135,7 +137,7 @@ export function ConnectRepoForm({
         </div>
       )}
       <div>
-        <label htmlFor="repo-url" className="mb-1.5 block text-xs text-muted-foreground">
+        <label htmlFor="repo-url" className="mb-1.5 block font-mono text-xs text-muted-foreground">
           Where is it running?
         </label>
         <Input id="repo-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="staging.acme.app or localhost:3000" className="font-mono" aria-describedby="repo-url-help" required />
@@ -148,9 +150,9 @@ export function ConnectRepoForm({
           {error}
         </p>
       )}
-      <div className="flex justify-end gap-2">
+      <div className="flex justify-end gap-3">
         {secondary}
-        <Button type="submit" variant="dark" size="sm" disabled={busy || !url.trim() || (typing ? !name.trim() : !picked)}>
+        <Button type="submit" size="sm" busy={busy} disabled={!url.trim() || (typing ? !name.trim() : !picked)}>
           {busy ? 'Connecting\u2026' : 'Connect repository'}
         </Button>
       </div>

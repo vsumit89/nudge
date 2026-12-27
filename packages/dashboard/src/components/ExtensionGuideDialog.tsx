@@ -26,17 +26,17 @@ export function ExtensionGuideDialog({
         </DialogHeader>
         <ol className="flex flex-col gap-2.5 pl-5 text-sm leading-relaxed list-decimal">
           <li>
-            Build the extension: <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-xs">npm run build:extension</code>
+            Build the extension: <code className="bg-secondary px-1.5 py-0.5 font-mono text-xs">npm run build:extension</code>
           </li>
           <li>
-            Open <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-xs">chrome://extensions</code> and enable <b>Developer mode</b>.
+            Open <code className="bg-secondary px-1.5 py-0.5 font-mono text-xs">chrome://extensions</code> and enable <b>Developer mode</b>.
           </li>
           <li>
-            Click <b>Load unpacked</b> and pick <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-xs">packages/extension/dist</code>.
+            Click <b>Load unpacked</b> and pick <code className="bg-secondary px-1.5 py-0.5 font-mono text-xs">packages/extension/dist</code>.
           </li>
           <li>Stay signed in here: the extension uses the same Nudge session.</li>
           <li>
-            Visit the staging playground on <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-xs">http://localhost:5184</code> and press <kbd className="rounded bg-primary-tint px-1.5 py-0.5 font-mono text-xs text-primary-dark">Alt</kbd> + <kbd className="rounded bg-primary-tint px-1.5 py-0.5 font-mono text-xs text-primary-dark">N</kbd>.
+            Visit the staging playground on <code className="bg-secondary px-1.5 py-0.5 font-mono text-xs">http://localhost:5184</code> and press <kbd className="bg-violet-tint px-1.5 py-0.5 font-mono text-xs text-violet-soft">Alt</kbd> + <kbd className="bg-violet-tint px-1.5 py-0.5 font-mono text-xs text-violet-soft">N</kbd>.
           </li>
         </ol>
         <DialogFooter>

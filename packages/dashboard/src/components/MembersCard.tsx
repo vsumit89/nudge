@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { MembersResponse } from '@nudge/shared';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { api } from '../api';
 import { useSession } from '../session';
 import { Avatar } from './Avatar';
+import { Loading } from './Loading';
 import { InviteForm } from './InviteForm';
 import { RoleSelect } from './RoleSelect';
 
@@ -41,15 +42,19 @@ export function MembersCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-[18px]">Members</CardTitle>
+        <CardTitle>Members</CardTitle>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {isAdmin && <InviteForm onInvited={() => void load()} />}
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
+      {(isAdmin || error) && (
+        <div className="flex flex-col gap-3 border-b border-line-soft px-[18px] py-4">
+          {isAdmin && <InviteForm onInvited={() => void load()} />}
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
+      <div>
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -70,7 +75,7 @@ export function MembersCard() {
                         {m.name}
                         {m.id === me.user.id && <span className="text-muted-foreground"> (you)</span>}
                       </div>
-                      <div className="text-xs text-muted-foreground">{m.email}</div>
+                      <div className="font-mono text-xs text-muted-foreground">{m.email}</div>
                     </div>
                   </div>
                 </TableCell>
@@ -116,11 +121,12 @@ export function MembersCard() {
             ))}
           </TableBody>
         </Table>
-        <p className="text-xs text-muted-foreground">
-          Requesters send notes. Reviewers approve PRs. Admins change rules, repos and members. We don&apos;t
+        {!data && !error && <Loading label="loading members" className="py-10" />}
+        <p className="border-t border-line-soft px-[18px] py-3 text-[13px] leading-relaxed text-muted-foreground">
+          Requesters send notes. Reviewers approve runs and PRs. Admins change rules, repos and members. We don&apos;t
           send invite emails yet: ask people to sign in with Google using the invited address.
         </p>
-      </CardContent>
+      </div>
     </Card>
   );
 }

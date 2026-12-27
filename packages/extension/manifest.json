@@ -25,7 +25,7 @@
   ],
   "web_accessible_resources": [
     {
-      "resources": ["nudge.tokens.css"],
+      "resources": ["fonts/*"],
       "matches": ["<all_urls>"]
     }
   ],

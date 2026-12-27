@@ -2,11 +2,13 @@
 // Every part of Nudge (API, worker, simulator, webhooks) moves status through transitionRun().
 
 export type RunStatus =
+  | 'awaiting_approval'
   | 'queued'
   | 'triaging'
   | 'needs_human'
   | 'running'
   | 'checking'
+  | 'waiting_for_input'
   | 'pr_open'
   | 'merged'
   | 'closed'
@@ -29,10 +31,12 @@ export const TERMINAL_RUN_STATUSES: ReadonlySet<RunStatus> = new Set([
 ]);
 
 const ALLOWED_TRANSITIONS: Record<RunStatus, ReadonlySet<RunStatus>> = {
+  awaiting_approval: new Set(['queued', 'cancelled']),
   queued: new Set(['triaging', 'failed', 'cancelled']),
   triaging: new Set(['needs_human', 'running', 'failed', 'cancelled']),
   needs_human: new Set(['closed']),
-  running: new Set(['checking', 'failed', 'cancelled']),
+  running: new Set(['checking', 'waiting_for_input', 'failed', 'cancelled']),
+  waiting_for_input: new Set(['running', 'failed', 'cancelled']),
   checking: new Set(['running', 'pr_open', 'needs_human', 'failed', 'cancelled']),
   pr_open: new Set(['merged', 'closed', 'cancelled']),
   merged: new Set([]),
@@ -74,8 +78,15 @@ export function isActiveStatus(status: RunStatus): boolean {
   return ACTIVE_RUN_STATUSES.has(status);
 }
 
+/** Not finished, but nothing is working on it: the agent asked something and needs a person. */
+export function isWaitingStatus(status: RunStatus): boolean {
+  return status === 'waiting_for_input';
+}
+
 export function statusLabel(status: RunStatus): string {
   switch (status) {
+    case 'awaiting_approval':
+      return 'Needs approval';
     case 'queued':
       return 'Queued';
     case 'triaging':
@@ -86,6 +97,8 @@ export function statusLabel(status: RunStatus): string {
       return 'Running';
     case 'checking':
       return 'Checking visually';
+    case 'waiting_for_input':
+      return 'Needs an answer';
     case 'pr_open':
       return 'PR open';
     case 'merged':

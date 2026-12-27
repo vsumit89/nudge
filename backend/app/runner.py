@@ -8,26 +8,24 @@ event finds the run finished and the worker stops.
 
 import asyncio
 import logging
+from contextlib import aclosing
+from datetime import UTC, datetime
 
 from psycopg.types.json import Jsonb
 
+from app.agent import sandbox
+from app.code_hosts import CodeHostError
 from app.db import fetch_all, fetch_one, pool
-from app.harness import HarnessEvent, RunContext, harness_for
-from app.run_states import ACTIVE, transition_run
+from app.harness import AgentHarness, HarnessEvent, RunContext, WorkerError
+from app.run_states import ACTIVE, UNAPPROVED, WAITING, transition_run
+from app.workers import harness_for
 
 log = logging.getLogger("nudge.runner")
 
-_tasks: dict[str, asyncio.Task] = {}
+MINUTE = 60  # seconds; tests make it shorter
+MAX_RESUMES = 5  # a run that keeps being there when the server dies may be the reason
 
-WAITING_STEPS = [
-    ("sandbox", "Sandbox ready from warm image"),
-    ("agents", "Read AGENTS.md and design tokens"),
-    ("files", "Opened files from the source map"),
-    ("edit", "Edited files"),
-    ("checks", "Lint and typecheck passed"),
-    ("visual", "Screenshot and compare with your notes"),
-    ("pr", "Open pull request"),
-]
+_tasks: dict[str, asyncio.Task] = {}
 
 
 async def add_event(conn, run_id: str, type_: str, data: dict) -> None:
@@ -39,13 +37,34 @@ async def add_event(conn, run_id: str, type_: str, data: dict) -> None:
 async def set_status(conn, run: dict, to: str, **data) -> None:
     """The only place a run's status changes. `run` must be a locked row."""
     run["status"] = transition_run(run["status"], to)
-    finished = to not in ACTIVE
+    finished = to not in (*ACTIVE, WAITING, UNAPPROVED)
+    if finished:  # whatever was going on when it stopped didn't finish
+        run["steps"] = [s | {"status": "failed"} if s["status"] == "active" else s for s in run["steps"]]
     await conn.execute(
-        "update runs set status = %s, finished_at = case when %s then coalesce(finished_at, now()) end where id = %s",
-        (to, finished, run["id"]),
+        """
+        update runs set status = %s, steps = %s, finished_at = case when %s then coalesce(finished_at, now()) end
+        where id = %s
+        """,
+        (to, Jsonb(run["steps"]), finished, run["id"]),
     )
     await conn.execute("update requests set status = %s, updated_at = now() where id = %s", (to, run["request_id"]))
     await add_event(conn, run["id"], "status", {"status": to, "elapsedSec": run["elapsed_sec"], **data})
+
+
+async def count_time(conn, run: dict) -> None:
+    """Adds the time since the worker last reported, for a run that's stopped from outside."""
+    if run["started_at"] is None or run["status"] not in ACTIVE:
+        return
+    row = await fetch_one(
+        conn,
+        """
+        update runs set elapsed_sec = elapsed_sec + coalesce(
+            (select extract(epoch from now() - max(at)) from run_events where run_id = runs.id), 0)
+        where id = %s returning elapsed_sec
+        """,
+        (run["id"],),
+    )
+    run["elapsed_sec"] = row["elapsed_sec"]
 
 
 async def lock_run(conn, run_id: str) -> dict | None:
@@ -71,8 +90,10 @@ async def shutdown() -> None:
     await asyncio.gather(*tasks, return_exceptions=True)
 
 
-async def fail_interrupted_runs() -> None:
-    """Runs that were mid-flight when the server stopped have no worker any more."""
+async def recover() -> None:
+    """Runs that were mid-flight when the server stopped have no worker any more. Carry on with those that can."""
+    await sandbox.clean_up()
+    carry_on = []
     async with pool.connection() as conn:
         rows = await fetch_all(
             conn,
@@ -80,7 +101,13 @@ async def fail_interrupted_runs() -> None:
             (list(ACTIVE),),
         )
         for run in rows:
-            await _fail(conn, run, "The server restarted during this run. Re-run it to try again.")
+            if harness_for(run["provider"]).resumable and run["resumes"] < MAX_RESUMES:
+                await conn.execute("update runs set resumes = resumes + 1 where id = %s", (run["id"],))
+                carry_on.append(run["id"])
+            else:
+                await _fail(conn, run, "The server restarted during this run. Re-run it to try again.")
+    for run_id in carry_on:
+        start(run_id)
 
 
 async def _fail(conn, run: dict, message: str) -> None:
@@ -89,50 +116,93 @@ async def _fail(conn, run: dict, message: str) -> None:
     await add_event(conn, run["id"], "error", {"message": message})
 
 
-async def _begin(run_id: str) -> tuple[str, RunContext] | None:
+async def _begin(run_id: str) -> tuple[AgentHarness, RunContext] | None:
     async with pool.connection() as conn:
         run = await lock_run(conn, run_id)
-        if run is None or run["status"] != "queued":
+        if run is None or run["status"] not in ACTIVE:
             return None
-        steps = [{"key": k, "label": label, "status": "waiting"} for k, label in WAITING_STEPS]
-        await conn.execute("update runs set started_at = now(), steps = %s where id = %s", (Jsonb(steps), run_id))
-        await set_status(conn, run, "triaging", message="Request picked up for triage")
+        harness = harness_for(run["provider"])
+        if run["status"] == "queued":
+            run["steps"] = [{"key": k, "label": label, "status": "waiting"} for k, label in harness.steps]
+            await conn.execute("update runs set started_at = now() where id = %s", (run_id,))
+            await set_status(conn, run, "triaging", message="Request picked up for triage")
+        elif not harness.resumable:
+            return None
         req = await fetch_one(
             conn,
             """
-            select r.*, repo.name as repo_name, (repo.rules->'limits'->>'maxFiles')::int as max_files
+            select r.*, repo.name as repo_name, repo.rules, repo.agents_md, repo.code_host, repo.connection_id,
+                   repo.default_branch, repo.tokens
             from requests r join repos repo on repo.id = r.repo_id where r.id = %s
             """,
             (run["request_id"],),
         )
         notes = await fetch_all(conn, "select * from notes where request_id = %s order by position", (req["id"],))
+        before = await fetch_one(
+            conn,
+            """
+            select summary from runs where request_id = %s and number < %s and status = 'pr_open' and provider = %s
+            order by number desc limit 1
+            """,
+            (req["id"], run["number"], run["provider"]),
+        )
     ctx = RunContext(
         repo=req["repo_name"],
         request_number=req["number"],
         branch=req["branch"] or "",
         pr_number=req["pr_number"],
         notes=notes,
-        max_files=req["max_files"],
         model=run["model"],
+        rules=req["rules"],
+        agents_md=req["agents_md"],
+        code_host=req["code_host"],
+        connection_id=req["connection_id"],
+        default_branch=req["default_branch"],
+        run_id=run_id,
+        page_path=req["page_path"],
+        screenshot_key=req["annotated_screenshot_key"] or req["screenshot_key"],
+        tokens=req["tokens"],
+        previous_summary=before and before["summary"],
+        elapsed_sec=run["elapsed_sec"],
+        base_sha=run["base_sha"],
+        snapshot=run["snapshot"],
+        loop_state=run["loop_state"],
+        question=run["question"],
     )
-    return run["provider"], ctx
+    return harness, ctx
 
 
 async def _work(run_id: str) -> None:
+    limit = None
     try:
         begun = await _begin(run_id)
         if begun is None:
             return
-        provider, ctx = begun
-        async for event in harness_for(provider).run(ctx):
-            if not await _apply(run_id, event):
-                return
+        harness, ctx = begun
+        minutes = ctx.rules["limits"]["maxMinutes"]
+        left = minutes and max(1, minutes * MINUTE - ctx.elapsed_sec)  # time spent waiting for people doesn't count
+        # aclosing: when we stop early, the worker cleans up now, not whenever Python gets to it.
+        async with asyncio.timeout(left) as limit, aclosing(harness.run(ctx)) as events:
+            async for event in events:
+                if not await _apply(run_id, event):
+                    return
+    except (WorkerError, CodeHostError) as e:
+        log.warning("run %s stopped: %s", run_id, e)
+        await _stop_with(run_id, str(e))
     except Exception as e:
+        if limit and limit.expired():
+            await _stop_with(run_id, f"Stopped at the time limit of {minutes} min. You can change it under Rules.")
+            return
         log.exception("run %s failed", run_id)
-        async with pool.connection() as conn:
-            run = await lock_run(conn, run_id)
-            if run and run["status"] in ACTIVE:
-                await _fail(conn, run, str(e) or "Run failed")
+        await _stop_with(run_id, str(e) or "Run failed")
+
+
+async def _stop_with(run_id: str, message: str) -> None:
+    async with pool.connection() as conn:
+        run = await lock_run(conn, run_id)
+        if run and run["status"] in ACTIVE:
+            await count_time(conn, run)
+            await _fail(conn, run, message)
 
 
 def _set_step(steps: list[dict], key: str, label: str, status: str, elapsed: int) -> None:
@@ -159,6 +229,8 @@ async def _apply(run_id: str, ev: HarnessEvent) -> bool:
                 next_status = "running"
             elif ev.kind == "step_start" and ev.step_key == "checks" and run["status"] == "running":
                 next_status = "checking"
+            elif ev.kind == "step_start" and ev.step_key == "edit" and run["status"] == "checking":
+                next_status = "running"
             state = "active" if ev.kind == "step_start" else "done"
             _set_step(run["steps"], ev.step_key, ev.label, state, run["elapsed_sec"])
             data |= {"stepKey": ev.step_key, "steps": run["steps"]}
@@ -169,7 +241,18 @@ async def _apply(run_id: str, ev: HarnessEvent) -> bool:
             run["checks"] = data["checks"] = [c for c in run["checks"] if c["id"] not in new] + list(new.values())
         elif ev.kind == "usage":
             run["tokens_in"], run["tokens_out"] = ev.data["tokensIn"], ev.data["tokensOut"]
-            run["cost_usd"] = ev.data["costUsd"]
+            run["cost"], run["currency"] = ev.data["cost"], ev.data["currency"]
+            run["cost_known"] = ev.data.get("costKnown", True)
+            data |= {k: ev.data[k] for k in ("tokensIn", "tokensOut", "cost", "currency")}
+        elif ev.kind == "question":
+            next_status = WAITING
+            question = {"id": ev.data["id"], "text": ev.data["text"], "options": ev.data["options"]}
+            data["question"] = question
+            _set_step(run["steps"], "edit", ev.label, "active", run["elapsed_sec"])
+            asked = question | {"askedAt": datetime.now(UTC).isoformat()}
+            await conn.execute("update runs set question = %s where id = %s", (Jsonb(asked), run_id))
+        elif ev.kind == "message":
+            data["position"] = ev.data["position"]
         elif ev.kind == "needs_human":
             next_status = "needs_human"
             run["summary"] = ev.label
@@ -185,18 +268,19 @@ async def _apply(run_id: str, ev: HarnessEvent) -> bool:
             data |= {**ev.data, "steps": run["steps"], "diffFiles": run["diff_files"], "checks": run["checks"]}
             await conn.execute(
                 "update requests set pr_number = %s, pr_url = %s, preview_url = %s where id = %s",
-                (ev.data["prNumber"], ev.data["prUrl"], ev.data["previewUrl"], run["request_id"]),
+                (ev.data["prNumber"], ev.data["prUrl"], ev.data.get("previewUrl"), run["request_id"]),
             )
 
         await conn.execute(
             """
             update runs set steps = %s, diff_files = %s, checks = %s, summary = %s, elapsed_sec = %s,
-                            tokens_in = %s, tokens_out = %s, cost_usd = %s
+                            tokens_in = %s, tokens_out = %s, cost = %s, currency = %s, cost_known = %s
             where id = %s
             """,
             (
                 Jsonb(run["steps"]), Jsonb(run["diff_files"]), Jsonb(run["checks"]), run["summary"],
-                run["elapsed_sec"], run["tokens_in"], run["tokens_out"], run["cost_usd"], run_id,
+                run["elapsed_sec"], run["tokens_in"], run["tokens_out"], run["cost"], run["currency"],
+                run["cost_known"], run_id,
             ),
         )
         if next_status:

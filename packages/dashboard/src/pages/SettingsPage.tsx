@@ -4,8 +4,11 @@ import type { OrgSettings } from '@nudge/shared';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { Progress } from '@/components/ui/progress';
+import { BudgetCard } from '../components/BudgetCard';
 import { MembersCard } from '../components/MembersCard';
+import { Loading } from '../components/Loading';
+import { Page } from '../components/Page';
+import { PageTitle } from '../components/PageTitle';
 import { api } from '../api';
 import { useSession } from '../session';
 
@@ -25,9 +28,10 @@ export function SettingsPage() {
 
   if (!settings) {
     return (
-      <main className="mx-auto max-w-[1280px] px-8 py-12 text-muted-foreground">
-        {error || 'Loading settings…'}
-      </main>
+      <Page>
+        <PageTitle title={me.org?.name ?? 'Settings'} />
+        {error ? <p role="alert" className="text-destructive">{error}</p> : <Loading label="loading settings" />}
+      </Page>
     );
   }
 
@@ -42,36 +46,43 @@ export function SettingsPage() {
     }
   };
 
-  const pct =
-    settings.budget.monthlyLimitUsd > 0
-      ? Math.min(100, (settings.budget.usedThisMonthUsd / settings.budget.monthlyLimitUsd) * 100)
-      : 0;
-
   return (
-    <main className="mx-auto max-w-[1280px] px-8 py-7 pb-14 max-md:px-4">
-      <div className="mb-6 flex items-center justify-between gap-4">
-        <h1 className="font-display text-[36px] font-bold tracking-tight">{me.org?.name}</h1>
-        {error && <span role="alert" className="text-sm text-destructive">{error}</span>}
-        {savedToast && (
-          <span className="inline-flex items-center gap-1.5 rounded-md bg-success-tint px-3 py-1.5 text-xs font-medium text-success transition-all">
-            <Check className="h-3.5 w-3.5" />
-            Settings saved
+    <Page className="gap-7">
+      <PageTitle
+        title={me.org?.name ?? 'Settings'}
+        actions={
+          <span role="status" className="font-mono text-[13px]">
+            {error ? (
+              <span className="text-destructive">{error}</span>
+            ) : (
+              savedToast && (
+                <span className="inline-flex animate-card-in items-center gap-1.5 text-success">
+                  <Check className="h-4 w-4" aria-hidden="true" />
+                  settings saved
+                </span>
+              )
+            )}
           </span>
-        )}
-      </div>
+        }
+      >
+        Who&apos;s here, what Nudge tells you, and what it may spend.
+      </PageTitle>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
         <MembersCard />
 
-        <fieldset disabled={!isAdmin} className="flex flex-col gap-5">
+        <fieldset disabled={!isAdmin} className="flex flex-col gap-6">
           <Card>
             <CardHeader>
-              <CardTitle className="text-[16px]">Notifications</CardTitle>
+              <CardTitle>Notifications</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
               <div>
-                <label className="mb-1.5 block text-xs text-muted-foreground">Slack channel</label>
+                <label htmlFor="slack" className="mb-1.5 block font-mono text-xs text-muted-foreground">
+                  slack channel
+                </label>
                 <Input
+                  id="slack"
                   value={settings.notifications.slackChannel}
                   onChange={(e) =>
                     setSettings({
@@ -114,45 +125,13 @@ export function SettingsPage() {
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-[16px]">Budget</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3">
-              <div>
-                <label className="mb-1.5 block text-xs text-muted-foreground">
-                  Monthly limit ($)
-                </label>
-                <Input
-                  type="number"
-                  min={10}
-                  value={settings.budget.monthlyLimitUsd}
-                  onChange={(e) =>
-                    setSettings({
-                      ...settings,
-                      budget: {
-                        ...settings.budget,
-                        monthlyLimitUsd: Number(e.target.value) || 0,
-                      },
-                    })
-                  }
-                  onBlur={() => saveSettings({ budget: settings.budget })}
-                  className="font-mono"
-                />
-              </div>
-
-              <div>
-                <div className="mb-1.5 text-xs text-muted-foreground">Used this month</div>
-                <Progress value={pct} />
-                <div className="mt-1.5 text-xs text-muted-foreground">
-                  ${settings.budget.usedThisMonthUsd.toFixed(2)} of $
-                  {settings.budget.monthlyLimitUsd}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          <BudgetCard
+            budget={settings.budget}
+            onChange={(budget) => setSettings({ ...settings, budget })}
+            onSave={(budget) => saveSettings({ budget })}
+          />
         </fieldset>
       </div>
-    </main>
+    </Page>
   );
 }

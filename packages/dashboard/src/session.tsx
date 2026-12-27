@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { Navigate, useLocation } from 'react-router-dom';
 import type { MeResponse } from '@nudge/shared';
 import { api, ApiError } from './api';
+import { Loading } from './components/Loading';
 
 interface Session {
   me: MeResponse;
@@ -43,9 +44,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
   if (!me) {
     return (
-      <p role="status" className="py-24 text-center text-sm text-muted-foreground">
-        {error ? "Can't reach the Nudge API. Is it running?" : 'Loading…'}
-      </p>
+      <main className="flex min-h-screen items-center justify-center px-4">
+        {error ? (
+          <p role="alert" className="text-sm text-destructive">Can't reach the Nudge API. Is it running?</p>
+        ) : (
+          <Loading label="checking who you are" />
+        )}
+      </main>
     );
   }
 

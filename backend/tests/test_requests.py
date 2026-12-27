@@ -1,9 +1,13 @@
+import asyncio
 import json
 import time
 
+import psycopg
 import pytest
+from conftest import TEST_URL
 
-from app import harness
+from app import harness, live, runner
+from app.agent.store import Feed
 
 ELEMENT = {"source": "src/A.tsx:12:3", "selector": "#a", "tag": "button", "rect": {"x": 0, "y": 0, "w": 1, "h": 1}}
 
@@ -62,8 +66,8 @@ def test_full_run_then_followup_then_merge(client):
     req = wait(client, made["requestId"], "pr_open")
     [run] = req["runs"]
     assert [s["status"] for s in run["steps"]] == ["done"] * 7
-    assert run["diffFiles"][0]["path"] == "src/A.tsx" and len(run["checks"]) == 4 and run["costUsd"] == 0.27
-    assert client.get("/v1/settings").json()["budget"]["usedThisMonthUsd"] >= 0.27
+    assert run["diffFiles"][0]["path"] == "src/A.tsx" and len(run["checks"]) == 4 and (run["cost"], run["currency"]) == (0.27, "USD")
+    assert client.get("/v1/settings").json()["budget"]["usedThisMonth"]["USD"] >= 0.27
     assert len(client.get("/v1/requests?filter=mine").json()["requests"]) == 1
 
     # The event stream replays everything, and resumes after Last-Event-ID.
@@ -104,6 +108,22 @@ def test_cancel_and_no_double_runs(client, monkeypatch):
     time.sleep(0.5)
     req = client.get(f"/v1/requests/{made['requestId']}").json()
     assert req["status"] == "cancelled" and len(req["runs"]) == 1 and len(req["notes"]) == 1
+
+
+def test_time_counts_on_between_reports(client, monkeypatch):
+    monkeypatch.setattr(harness, "STEP_SECONDS", 0.5)
+    made = client.post("/v1/requests", json=payload()).json()
+    run = wait(client, made["requestId"], "running")["runs"][0]
+    assert run["elapsedAt"] >= run["startedAt"]
+    [listed] = [r for r in client.get("/v1/requests").json()["requests"] if r["id"] == made["requestId"]]
+    assert "elapsedAt" in listed["runs"][0]
+    with psycopg.connect(TEST_URL) as conn:  # as if the last report was a minute ago
+        conn.execute("update run_events set at = at - interval '1 minute' where run_id = %s", (made["runId"],))
+    before = client.get(f"/v1/runs/{made['runId']}").json()["run"]["elapsedSec"]
+    assert client.post(f"/v1/runs/{made['runId']}/cancel").status_code == 200
+    run = client.get(f"/v1/runs/{made['runId']}").json()["run"]
+    assert "elapsedAt" not in run  # nothing is working, so nothing ticks
+    assert 55 <= run["elapsedSec"] - before <= 65
 
 
 def test_retry_creates_one_request(client):
@@ -188,8 +208,8 @@ def test_repo_lifecycle(client):
     assert client.post("/v1/repos", json={"id": "ACME/web", "stagingUrl": "x.app"}).status_code == 409
     repo = client.post("/v1/repos", json={"id": "acme/new", "stagingUrl": "https://new.acme.app/*"}).json()
     assert repo["status"] == "setting_up"
-    for step in ("github_app", "agents_md"):
-        repo = client.patch("/v1/repos/acme/new/setup", json={"stepId": step, "done": True}).json()
+    client.patch("/v1/repos/acme/new/setup", json={"stepId": "github_app", "done": True})
+    repo = client.patch("/v1/repos/acme/new/rules", json={"agentsMd": "# Hi", "agentsMdBefore": ""}).json()
     assert repo["status"] == "setting_up" and repo["sourceLabels"] is None
 
     def check(found, page="https://new.acme.app/a?token=secret"):
@@ -216,6 +236,43 @@ def test_repo_lifecycle(client):
     assert good.json()["count"] == 1
 
 
+def test_agents_md(client):
+    def save(text, before):
+        return client.patch("/v1/repos/acme/web/rules", json={"agentsMd": text, "agentsMdBefore": before})
+
+    def step(repo):
+        return next(s["done"] for s in repo["setupSteps"] if s["id"] == "agents_md")
+
+    repo = client.get("/v1/repos/acme/web").json()
+    assert repo["agentsMd"] == "" and not step(repo)
+    repo = save("# Rules\n", "").json()
+    assert repo["agentsMd"] == "# Rules\n" and step(repo) and "agentsMd" not in repo["rules"]
+    late = save("# Other", "")  # opened before the first save
+    assert (late.status_code, late.json()["code"]) == (409, "agents_md_changed")
+    assert client.get("/v1/repos/acme/web").json()["agentsMd"] == "# Rules\n"
+    assert not step(save("  ", "# Rules\n").json())
+    assert save("x" * 100_001, "  ").status_code == 422
+
+
+def test_no_limits(client):
+    off = dict.fromkeys(("maxFiles", "maxLines", "maxTries", "maxMinutes"))
+    rules = client.patch("/v1/repos/acme/web/rules", json={"limits": off}).json()["rules"]
+    assert rules["limits"] == off and rules["allowedPaths"]
+    assert client.patch("/v1/repos/acme/web/rules", json={"limits": off | {"maxFiles": 0}}).status_code == 422
+    made = client.post("/v1/requests", json=payload("Redesign the page")).json()
+    wait(client, made["requestId"], "pr_open")  # nothing is too big any more
+
+
+def test_time_limit(client, monkeypatch):
+    monkeypatch.setattr(harness, "STEP_SECONDS", 0.3)
+    monkeypatch.setattr(runner, "MINUTE", 0.05)  # ten of them pass during the second step
+    made = client.post("/v1/requests", json=payload()).json()
+    [run] = wait(client, made["requestId"], "failed")["runs"]
+    assert run["error"].startswith("Stopped at the time limit of 10 min")
+    statuses = [s["status"] for s in run["steps"]]
+    assert "failed" in statuses and "active" not in statuses
+
+
 def test_editing_tokens(client):
     path = "/v1/repos/acme/web/tokens"
 
@@ -233,3 +290,70 @@ def test_editing_tokens(client):
     assert save([{"name": "a", "value": "1"}, {"name": "a", "value": "2"}], base).status_code == 422
     assert save([{"name": " ", "value": "1"}], base).status_code == 422
     assert save([], base).json()["count"] == 0
+
+
+def test_requesters_need_approval(client, sign_in):
+    client.post("/v1/members/invites", json={"email": "ria@req.com", "role": "Requester"})
+    ria = sign_in("ria@req.com")
+    [invite] = ria.get("/v1/me").json()["invites"]
+    ria.post(f"/v1/invites/{invite['id']}/accept")
+
+    made = ria.post("/v1/requests", json=payload()).json()
+    url, run_url = f"/v1/requests/{made['requestId']}", f"/v1/runs/{made['runId']}"
+    time.sleep(0.2)
+    req = ria.get(url).json()
+    assert req["status"] == "awaiting_approval" and "startedAt" not in req["runs"][0] and not req["runs"][0]["events"]
+    assert made["requestId"] in [r["id"] for r in client.get("/v1/requests?filter=needs_review").json()["requests"]]
+
+    # They can't start it in any way. A follow-up joins the run that's waiting.
+    assert ria.post(f"{run_url}/approve").status_code == 403
+    assert ria.post(f"{url}/rerun").json()["code"] == "needs_approval"
+    assert ria.post(f"{url}/followups", json={"text": "And bigger"}).json()["runId"] == made["runId"]
+    assert client.post(f"{run_url}/approve").status_code == 202
+    assert client.post(f"{run_url}/approve").status_code == 409
+    req = wait(client, made["requestId"], "pr_open")
+    assert len(req["runs"]) == 1 and len(req["notes"]) == 2 and req["runs"][0]["approvedBy"] and req["runs"][0]["triggeredBy"] == "Ria"
+
+    # More work needs approval again, and can be declined.
+    again = ria.post(f"{url}/followups", json={"text": "More"}).json()
+    assert ria.get(url).json()["status"] == "awaiting_approval"
+    assert client.post(f"/v1/runs/{again['runId']}/cancel").status_code == 200
+    assert ria.get(url).json()["status"] == "cancelled"
+    ria.post(f"{url}/rerun")
+    assert ria.get(url).json()["status"] == "awaiting_approval"
+
+
+def test_pages_are_kept_up_to_date(client, monkeypatch, sign_in):
+    monkeypatch.setattr(live, "EVERY", 0.05)
+    monkeypatch.setattr(live, "LONGEST", 0.4)
+    made = client.post("/v1/requests", json=payload()).json()
+    wait(client, made["requestId"], "pr_open")
+
+    def events(path):
+        text = client.get(path).text
+        return [(b.split("\n")[0][7:], json.loads(b.split("\ndata: ")[1])) for b in text.split("\n\n") if b.startswith("event: ")]
+
+    [(name, listed)] = events("/v1/requests/stream?repo=acme/web")  # checked many times, sent once
+    assert name == "requests" and listed == client.get("/v1/requests?repo=acme/web").json()
+    sent = events(f"/v1/requests/{made['requestId']}/stream?work=true")
+    assert [n for n, _ in sent] == ["request", "messages", "sandbox"] and sent[0][1]["status"] == "pr_open"
+    stranger = sign_in("nosy@req.com")
+    stranger.post("/v1/orgs", json={"name": "Nosy"})
+    assert stranger.get(f"/v1/requests/{made['requestId']}/stream").status_code == 404
+
+
+def test_only_new_lines_are_sent():
+    lines = [{"position": 1, "durationMs": 3}, {"position": 2, "durationMs": None}, {"position": 3, "durationMs": 1}]
+
+    async def load(conn, run_id, after):
+        return {"events": [dict(x) for x in lines if x["position"] > after]}
+
+    feed = Feed("events", load)
+
+    def sent(run="a"):
+        found = asyncio.run(feed.read(None, run))
+        return found and [x["position"] for x in found["events"]]
+
+    assert sent() == [1, 2, 3] and sent() == [2, 3]
+    lines[1]["durationMs"] = 5
+    assert sent() == [2, 3] and sent() is None and sent("b") == [1, 2, 3]

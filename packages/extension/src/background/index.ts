@@ -1,15 +1,13 @@
 import { CreateRequest, type MeResponse, type ResolveRepoResponse, type Token } from '@nudge/shared';
-
-const DEFAULT_API_URL = 'http://localhost:4000';
+import { API_URL, DASHBOARD_URL } from '../address';
 
 async function getApiUrl(): Promise<string> {
   const stored = await chrome.storage.local.get('nudgeApiUrl');
-  return (stored.nudgeApiUrl as string) || DEFAULT_API_URL;
+  return (stored.nudgeApiUrl as string) || API_URL;
 }
 
 /** Sends the Nudge session cookie from the dashboard sign-in. */
 const withSession: RequestInit = { credentials: 'include' };
-const DASHBOARD_URL = 'http://localhost:5183';
 
 /** The person has to do something in the dashboard before they can use Nudge. */
 class GateError extends Error {
@@ -120,8 +118,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const pageUrl = msg.pageUrl || sender.tab?.url || '';
         const resolved = await resolveRepo(pageUrl);
         if (resolved.repo && typeof msg.labelled === 'boolean') void reportLabels(resolved.repo.id, pageUrl, msg.labelled);
-        const tokens = resolved.repo ? await fetchRepoTokens(resolved.repo.id) : [];
-        sendResponse({ ok: true, resolved, tokens, apiUrl: await getApiUrl() });
+        const [tokens, me] = await Promise.all([
+          resolved.repo ? fetchRepoTokens(resolved.repo.id) : [],
+          getMe().catch(() => null),
+        ]);
+        const role = me?.org?.role;
+        sendResponse({ ok: true, resolved, tokens, apiUrl: await getApiUrl(), seesFiles: role === 'Reviewer' || role === 'Admin' });
       } else if (msg.type === 'NUDGE_SUBMIT_REQUEST') {
         const base = await getApiUrl();
         const screenshotKey = await uploadScreenshot(sender.tab?.id);
@@ -146,13 +148,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           sendResponse({ ok: false, error: err.error || 'Submit failed' });
           return;
         }
-        const result = (await res.json()) as { requestId: string; runId: string; requestNumber: number };
-        await chrome.storage.local.set({ activeRun: result });
+        const result = (await res.json()) as {
+          requestId: string;
+          runId: string;
+          requestNumber: number;
+          request?: { status: string };
+        };
+        await chrome.storage.local.set({ activeRun: { requestId: result.requestId, runId: result.runId } });
 
         if (sender.tab?.windowId) {
           await chrome.sidePanel.open({ windowId: sender.tab.windowId }).catch(() => {});
         }
-        sendResponse({ ok: true, ...result });
+        sendResponse({ ok: true, requestNumber: result.requestNumber, waits: result.request?.status === 'awaiting_approval' });
       } else if (msg.type === 'NUDGE_GET_ME') {
         sendResponse({ ok: true, me: await getMe() });
       } else if (msg.type === 'NUDGE_SIGN_IN') {

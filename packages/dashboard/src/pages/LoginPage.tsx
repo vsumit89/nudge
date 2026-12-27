@@ -34,22 +34,20 @@ export function LoginPage() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="flex h-16 items-center px-8 max-md:px-5">
+      <header className="flex h-[60px] items-center border-b border-line-soft px-8 max-md:px-5">
         <Logo />
       </header>
       <main className="flex flex-1 items-center justify-center px-5 pb-24 pt-8">
-        <div className="flex w-full max-w-[360px] animate-card-in flex-col gap-6 text-center">
-          <h1 className="font-display text-[34px] font-bold leading-tight tracking-tight">Sign in to Nudge</h1>
+        <div className="flex w-full max-w-[420px] animate-card-in flex-col gap-8 text-center">
+          <h1 className="font-display text-5xl font-black leading-[1.05] max-md:text-4xl">Sign in to Nudge</h1>
           {code && (
-            <p role="alert" className="rounded-md bg-destructive-tint px-3.5 py-2.5 text-[13px] text-destructive">
+            <p role="alert" className="border border-destructive-line bg-destructive-tint px-3.5 py-2.5 text-sm text-destructive">
               {ERRORS[code] ?? ERRORS.failed}
             </p>
           )}
-          <Button variant="dark" className="w-full" asChild>
+          <Button variant="inverse" className="w-full" asChild>
             <a href={googleSignInUrl(next)}>
-              <span className="grid h-6 w-6 place-items-center rounded-sm bg-card">
-                <GoogleIcon />
-              </span>
+              <GoogleIcon />
               Continue with Google
             </a>
           </Button>

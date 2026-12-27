@@ -1,6 +1,7 @@
 import { contextAt, parseDeclarations, type Context, type Declaration } from './css-text';
 import { propertyByName } from './css-properties';
 import { suggest, type Sources, type Suggestion } from './css-suggestions';
+import { menuIcon } from './menu-icons';
 import { toHex } from './page-css';
 import { escapeHtml } from './review';
 
@@ -12,7 +13,7 @@ export interface CssEditorOptions {
   onClass: (name: string, isNew: boolean) => void;
 }
 
-export type Trigger = '/' | '.' | '/token ';
+export type Trigger = '/' | '.';
 
 export interface CssEditor {
   focus: () => void;
@@ -36,30 +37,39 @@ function highlight(text: string, caret: number | null): string {
     if (d.valid) {
       html += `<span class="ce-name">${escapeHtml(text.slice(d.start, d.start + d.name.length))}</span>`;
       html += escapeHtml(text.slice(d.start + d.name.length, d.valueStart));
-      html += `<span class="ce-value">${escapeHtml(text.slice(d.valueStart, d.end))}</span>`;
-    } else html += `<span class="${isTyping(text, d, caret) ? '' : 'ce-bad'}">${escapeHtml(text.slice(d.start, d.end))}</span>`;
+      const value = escapeHtml(text.slice(d.valueStart, d.end));
+      html += `<span class="ce-value">${value.replace(/var\(--[\w-]+\)/g, '<span class="ce-token">$&</span>')}</span>`;
+    } else html += `<span class="${isTyping(text, d, caret) ? 'ce-typing' : 'ce-bad'}">${escapeHtml(text.slice(d.start, d.end))}</span>`;
     at = d.end;
   }
   return `${html}${escapeHtml(text.slice(at))}\n`;
 }
 
-const LINE = 20; // px, the line height of .ce-text
+const LINE = 28; // px, the line height of .ce-text
+const GUTTER = 28; // px, left of the text: the + button and colour squares
 
-/** A small CSS editor: "/" lists properties, then values; "/token" finds a design token; "." adds or creates a class. */
+/** A page to write styles on: "/" lists properties, then values; "/token" finds a design token; "." adds or creates a class. */
 export function mountCssEditor(box: HTMLElement, opts: CssEditorOptions): CssEditor {
   box.innerHTML = `<div class="ce">
       <textarea class="ce-text ce-input" id="ep-css" spellcheck="false" autocomplete="off" autocapitalize="off"
         role="combobox" aria-label="Styles" aria-autocomplete="list" aria-expanded="false" aria-controls="ce-menu"
-        aria-describedby="ce-help ce-errors" placeholder="Type / for a style, or . for a class"></textarea>
+        aria-describedby="ce-help ce-errors" placeholder="Type / to change something"></textarea>
       <div class="ce-clip" aria-hidden="true"><pre class="ce-text ce-paint"></pre></div>
+      <div class="ce-gutter" aria-hidden="true"></div>
+      <span class="ce-ghost" aria-hidden="true" hidden>Type / for more</span>
+      <button type="button" class="ce-plus" data-begin="/" aria-label="Add style" title="Add a style">+</button>
       <input type="color" class="ce-picker" tabindex="-1" aria-hidden="true" />
       <div class="ce-menu" id="ce-menu" role="listbox" aria-label="Suggestions" hidden></div>
     </div>
+    <p class="ce-help" id="ce-help">Type / for styles, . for a class. Alt+Up or Down changes a number.</p>
     <div id="ce-errors" role="status"></div>`;
   const input = box.querySelector<HTMLTextAreaElement>('.ce-input')!;
   const paint = box.querySelector<HTMLElement>('.ce-paint')!;
   const menu = box.querySelector<HTMLElement>('.ce-menu')!;
   const picker = box.querySelector<HTMLInputElement>('.ce-picker')!;
+  const gutter = box.querySelector<HTMLElement>('.ce-gutter')!;
+  const ghost = box.querySelector<HTMLElement>('.ce-ghost')!;
+  const plus = box.querySelector<HTMLElement>('.ce-plus')!;
   const errors = box.querySelector<HTMLElement>('#ce-errors')!;
   input.value = opts.value;
 
@@ -71,11 +81,36 @@ export function mountCssEditor(box: HTMLElement, opts: CssEditorOptions): CssEdi
 
   const isFocused = () => (box.getRootNode() as ShadowRoot).activeElement === input;
 
+  /** The colour a value paints with, if it is one. */
+  const colorOf = (value: string): string | null => {
+    const name = value.match(/^var\(--([\w-]+)\)$/)?.[1];
+    const token = name ? opts.sources().tokens.find((t) => t.name === name) : undefined;
+    const color = token ? (token.resolved ?? token.value) : value;
+    return CSS.supports('color', color) && !/^(inherit|initial|unset|revert)/.test(color) ? color : null;
+  };
+
+  /** Everything beside the text: colour squares, the + button, and a hint on an empty line. */
+  const drawMargin = (text: string, caret: number | null) => {
+    const names = paint.querySelectorAll<HTMLElement>('.ce-name');
+    gutter.innerHTML = parseDeclarations(text)
+      .filter((d) => d.valid)
+      .map((d, i) => {
+        const color = colorOf(d.value);
+        return color ? `<i style="top:${names[i].offsetTop + (names[i].offsetHeight - 12) / 2}px;background:${escapeHtml(color)}"></i>` : '';
+      })
+      .join('');
+    const lastIsEmpty = !text || text.endsWith('\n');
+    plus.style.top = `${lineBottom(text.length) - (lastIsEmpty ? LINE : 0)}px`;
+    ghost.hidden = !text || caret === null || (caret > 0 && text[caret - 1] !== '\n') || (caret < text.length && text[caret] !== '\n');
+    if (!ghost.hidden) ghost.style.top = `${lineBottom(caret!) - LINE}px`;
+  };
+
   const draw = () => {
     const text = input.value;
     const caret = isFocused() ? input.selectionStart : null;
     paint.innerHTML = highlight(text, caret);
     input.style.height = `${paint.offsetHeight}px`; // grows with its text, so it never scrolls inside the panel
+    drawMargin(text, caret);
     errors.innerHTML = parseDeclarations(text)
       .filter((d) => !d.valid && !isTyping(text, d, caret))
       .map((d) => {
@@ -111,10 +146,11 @@ export function mountCssEditor(box: HTMLElement, opts: CssEditorOptions): CssEdi
     setTrial(preview && ctx && canPreview(item) ? input.value.slice(0, ctx.start) + item.insert + input.value.slice(ctx.end) : null);
   };
 
-  /** How far down the caret's line ends. Long lines wrap, so this has to be measured. */
-  const caretBottom = (): number => {
+  /** How far down the line at this place in the text ends. Long lines wrap, so this has to be measured. */
+  const lineBottom = (at: number): number => {
+    if (!input.value) return LINE;
     const walker = document.createTreeWalker(paint, NodeFilter.SHOW_TEXT);
-    let left = input.selectionStart;
+    let left = at;
     let node = walker.nextNode() as Text;
     while (left > node.length) {
       left -= node.length;
@@ -125,22 +161,26 @@ export function mountCssEditor(box: HTMLElement, opts: CssEditorOptions): CssEdi
     range.setEnd(node, left || 1);
     const rects = range.getClientRects();
     const lineBreak = left > 0 && node.data[left - 1] === '\n';
-    return rects[rects.length - 1].bottom - paint.getBoundingClientRect().top + (lineBreak ? LINE : 0);
+    const rect = rects[rects.length - 1];
+    const middle = (rect.top + rect.bottom) / 2 - paint.getBoundingClientRect().top;
+    return (Math.floor(middle / LINE) + 1 + (lineBreak ? 1 : 0)) * LINE;
   };
 
   const openMenu = () => {
     ctx = input.selectionStart === input.selectionEnd ? contextAt(input.value, input.selectionStart) : null;
     items = suggest(ctx, opts.sources());
     if (!items.length) return closeMenu();
-    menu.innerHTML = items
-      .map(
-        (s, i) => `<div class="ce-item" id="ce-item-${i}" role="option" data-i="${i}">
-          ${s.swatch ? `<i style="background:${escapeHtml(s.swatch)}"></i>` : ''}<strong>${escapeHtml(s.title)}</strong><span>${escapeHtml(s.detail)}</span></div>`
-      )
-      .join('');
+    const rows = items.map((s, i) => {
+      const heading = s.heading && s.heading !== items[i - 1]?.heading ? `<div class="ce-heading" role="presentation">${escapeHtml(s.heading)}</div>` : '';
+      const mark = s.icon ? `<span class="ce-icon">${menuIcon(s.icon)}</span>` : s.swatch ? `<i style="background:${escapeHtml(s.swatch)}"></i>` : '';
+      const title = `<strong>${escapeHtml(s.title)}</strong>`;
+      return `${heading}<div class="ce-item" id="ce-item-${i}" role="option" data-i="${i}">
+        ${mark}${s.sub ? `<div class="ce-two">${title}<small>${escapeHtml(s.sub)}</small></div>` : title}<span class="ce-detail">${escapeHtml(s.detail)}</span></div>`;
+    });
+    menu.innerHTML = `<div class="ce-list">${rows.join('')}</div>
+      <div class="ce-keys" role="presentation"><span>↑↓ preview</span><span>↵ pick</span><span>esc close</span></div>`;
     menu.hidden = false;
-    menu.scrollTop = 0;
-    menu.style.top = `${caretBottom() + 4}px`;
+    menu.style.top = `${lineBottom(input.selectionStart) + 4}px`;
     input.setAttribute('aria-expanded', 'true');
     highlightItem(0, false);
     menu.scrollIntoView({ block: 'nearest' });
@@ -270,6 +310,7 @@ export function mountCssEditor(box: HTMLElement, opts: CssEditorOptions): CssEdi
     closeMenu();
     draw();
   });
+  document.fonts.addEventListener('loadingdone', draw); // text can wrap differently in the real font
   input.addEventListener('focus', draw);
   input.addEventListener('blur', () => {
     closeMenu();
@@ -303,34 +344,57 @@ export function mountCssEditor(box: HTMLElement, opts: CssEditorOptions): CssEdi
 }
 
 export const CSS_EDITOR_CSS = `
-  .ce { position: relative; }
+  .ce { position: relative; margin-left: -${GUTTER}px; }
   .ce-text {
-    margin: 0; padding: 10px 12px; border: 1px solid transparent; font: 12.5px/${LINE}px var(--font-code);
+    margin: 0; padding: 0 0 ${LINE}px ${GUTTER}px; border: 0; font: 15px/${LINE}px var(--font-ui);
     letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2;
   }
   .ce-clip { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-  .ce-paint { min-height: 102px; color: var(--color-code-text); }
+  /* Colons and semicolons fade back, so a line reads as a name and its value. */
+  .ce-paint { min-height: ${LINE * 5}px; color: var(--color-faint); }
   .ce-input {
-    display: block; width: 100%; height: 102px; resize: none; overflow: hidden; border-color: var(--color-ink); border-radius: var(--radius-md);
-    background: var(--color-ink); color: transparent; caret-color: var(--color-code-text);
+    display: block; width: 100%; height: ${LINE * 5}px; resize: none; overflow: hidden; outline: 0;
+    background: transparent; color: transparent; caret-color: var(--color-ink); cursor: text;
   }
-  .ce-input::placeholder { color: var(--color-code-text); opacity: .6; }
+  .ce-input::placeholder { color: var(--color-faint); }
   .ce-input::selection { background: var(--color-violet); }
-  .ce-input:focus-visible { outline: 3px solid var(--color-violet-ring); outline-offset: 1px; }
-  .ce-name { color: var(--color-code-name); }
-  .ce-value { color: var(--color-code-value); }
+  .ce-name { color: var(--color-stone); }
+  .ce-value, .ce-typing { color: var(--color-ink); }
+  .ce-token { color: var(--color-violet-soft); background: var(--color-violet-tint); box-shadow: 0 0 0 2px var(--color-violet-tint); }
   .ce-bad { color: var(--color-code-bad); text-decoration: underline wavy; }
-  .ce-picker { position: absolute; left: 12px; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+  .ce-gutter { position: absolute; inset: 0 auto 0 0; width: ${GUTTER}px; pointer-events: none; }
+  .ce-gutter i { position: absolute; left: 6px; width: 12px; height: 12px; border: 1px solid var(--color-line); }
+  .ce-ghost { position: absolute; left: ${GUTTER}px; font: 15px/${LINE}px var(--font-ui); color: var(--color-faint); pointer-events: none; }
+  .ce-ghost[hidden] { display: none; }
+  .ce-plus {
+    position: absolute; left: 0; width: 24px; height: ${LINE}px; padding: 0; border: 0; background: transparent;
+    color: var(--color-faint); font: 20px/1 var(--font-ui);
+  }
+  .ce-plus:hover { background: var(--color-raised); color: var(--color-ink); }
+  .ce:has(.ce-menu:not([hidden])) .ce-plus { visibility: hidden; }
+  .ce-help { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+  .ce-picker { position: absolute; left: ${GUTTER}px; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
   .ce-menu {
-    position: absolute; left: 8px; right: 8px; z-index: 3; max-height: 232px; overflow-y: auto; padding: 4px;
-    background: var(--color-surface); border: 1px solid var(--color-line); border-radius: var(--radius-lg); box-shadow: var(--shadow-float);
-    animation: ce-in 120ms ease-out;
+    position: absolute; left: ${GUTTER}px; right: 0; z-index: 3; background: var(--color-raised);
+    border: 1px solid var(--color-line); box-shadow: var(--shadow-float); animation: ce-in 120ms ease-out;
   }
   .ce-menu[hidden] { display: none; }
   @keyframes ce-in { from { opacity: 0; transform: translateY(-3px); } }
-  .ce-item { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 4px 8px; border-radius: var(--radius-sm); cursor: pointer; }
+  .ce-list { max-height: 300px; overflow-y: auto; padding: 6px; }
+  .ce-heading { padding: 10px 8px 5px; font-size: 12px; color: var(--color-stone); }
+  .ce-heading:first-child { padding-top: 4px; }
+  .ce-item { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 5px 8px; cursor: pointer; font-size: 14px; }
   .ce-item.on { background: var(--color-violet-tint); }
-  .ce-item strong { flex: none; max-width: 70%; font: 500 12px var(--font-code); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .ce-item span { margin-left: auto; font-size: 11.5px; color: var(--color-stone); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .ce-item i { width: 14px; height: 14px; flex: none; border: 1px solid var(--color-line); border-radius: var(--radius-sm); }
+  .ce-item strong { flex: none; max-width: 70%; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ce-two { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+  .ce-two strong { max-width: 100%; }
+  .ce-two small { font: 12px var(--font-code); color: var(--color-stone); }
+  .ce-icon {
+    width: 34px; height: 34px; flex: none; display: flex; align-items: center; justify-content: center;
+    border: 1px solid var(--color-line-soft); background: var(--color-surface); color: var(--color-stone);
+  }
+  .ce-item.on .ce-icon { color: var(--color-violet-soft); border-color: var(--color-violet-line); }
+  .ce-detail { margin-left: auto; font-size: 12px; color: var(--color-stone); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ce-item i { width: 16px; height: 16px; flex: none; border: 1px solid var(--color-line); }
+  .ce-keys { display: flex; gap: 14px; padding: 7px 14px; border-top: 1px solid var(--color-line-soft); font-size: 12px; color: var(--color-stone); }
 `;

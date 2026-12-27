@@ -20,6 +20,12 @@ dev = ["pytest"]
 exclude-newer = "2026-12-06T00:00:00Z"
 package = false
 
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+ignore = ["FURB167"] # re.I reads fine
+
 [tool.pytest.ini_options]
 pythonpath = [".", "tests"]
 testpaths = ["tests"]

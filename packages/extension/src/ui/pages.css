@@ -1,0 +1,113 @@
+/* Shared by the popup and the side panel. Colours come from nudge.tokens.css. */
+@font-face { font-family: 'Nudge Sans'; font-weight: 400; src: url(fonts/sans-400.woff2); }
+@font-face { font-family: 'Nudge Sans'; font-weight: 500; src: url(fonts/sans-500.woff2); }
+@font-face { font-family: 'Nudge Sans'; font-weight: 600; src: url(fonts/sans-600.woff2); }
+@font-face { font-family: 'Nudge Mono'; font-weight: 400; src: url(fonts/mono-400.woff2); }
+@font-face { font-family: 'Nudge Mono'; font-weight: 600; src: url(fonts/mono-600.woff2); }
+@font-face { font-family: 'Nudge Dots'; font-weight: 900; src: url(fonts/doto-900.woff2); }
+
+:root {
+  color-scheme: dark;
+  --font-ui: 'Nudge Sans', system-ui, sans-serif;
+  --font-code: 'Nudge Mono', ui-monospace, monospace;
+  --font-display: 'Nudge Dots', 'Nudge Mono', monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--color-paper); color: var(--color-ink); font: 14px/1.5 var(--font-ui); }
+h1, h2, p, ul { margin: 0; }
+h1 { font: 900 32px/1.05 var(--font-display); }
+ul { padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+:focus-visible { outline: 2px solid var(--color-violet-text); outline-offset: 2px; }
+.muted { color: var(--color-stone); }
+.mono { font: 12px/1.5 var(--font-code); color: var(--color-stone); }
+.stack { display: flex; flex-direction: column; gap: 14px; }
+
+/* Header */
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 0 20px; border-bottom: 1px solid var(--color-line-soft); }
+.logo { display: flex; align-items: center; gap: 8px; font: 600 16px var(--font-code); letter-spacing: .04em; text-transform: uppercase; }
+.logo i { width: 14px; height: 14px; border-radius: var(--radius-pin); background: var(--color-violet); }
+
+/* Buttons. The main one sits on a hard edge, and pushes down onto it. */
+.btn {
+  min-height: 42px; padding: 0 16px; border: 1px solid var(--color-line); background: transparent; color: var(--color-ink);
+  font: 600 14px var(--font-code); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  transition: transform 120ms ease, background 120ms ease, box-shadow 120ms ease;
+}
+.btn:hover:not(:disabled) { background: var(--color-raised); }
+.btn:active:not(:disabled) { transform: scale(.98); }
+.btn.main { border: 0; margin: 0 4px 4px 0; background: var(--color-violet); color: var(--color-on-violet); box-shadow: var(--shadow-press); }
+.btn.main:hover:not(:disabled) { background: var(--color-violet-dark); }
+.btn.main:active:not(:disabled) { transform: translate(4px, 4px); box-shadow: none; }
+.btn:disabled { cursor: default; opacity: .6; }
+.btn[aria-busy] { opacity: 1; }
+.link {
+  border: 0; padding: 0 0 2px; background: none; color: var(--color-ink); font: inherit; cursor: pointer; white-space: nowrap;
+  border-bottom: 2px solid var(--color-violet-text); transition: color 120ms ease;
+}
+.link:hover:not(:disabled) { color: var(--color-violet-soft); }
+.link:disabled { cursor: default; opacity: .6; }
+.link.danger { color: var(--color-danger); border-color: var(--color-danger); }
+.input { width: 100%; height: 42px; padding: 0 12px; border: 1px solid var(--color-line); background: var(--color-surface); color: var(--color-ink); font: inherit; }
+.input:hover { border-color: var(--color-stone); }
+.input::placeholder { color: var(--color-faint); opacity: 1; }
+.kbd { padding: 1px 7px; background: var(--color-violet-tint); color: var(--color-violet-soft); font: 12px var(--font-code); }
+.alert { padding: 9px 12px; border: 1px solid var(--color-danger-line); background: var(--color-danger-tint); color: var(--color-danger); font-size: 13px; }
+
+/* Waiting: blocks that light up one after another. */
+.wait { display: inline-flex; gap: 2px; flex: none; }
+.wait i { width: 7px; height: 12px; background: currentColor; animation: wait 1s steps(1) infinite; }
+.loading { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 64px 20px; font: 13px var(--font-code); color: var(--color-stone); }
+.loading .wait { color: var(--color-violet-text); }
+@keyframes wait { 0% { opacity: 1; } 50%, 100% { opacity: .2; } }
+
+/* Popup */
+.popup { width: 390px; }
+.pad { padding: 22px 20px; }
+.checks { border-top: 1px solid var(--color-line-soft); border-bottom: 1px solid var(--color-line-soft); }
+.check { display: flex; gap: 12px; padding: 13px 20px; border-bottom: 1px solid var(--color-line-row); }
+.check:last-child { border-bottom: 0; }
+.check > div { min-width: 0; overflow-wrap: anywhere; }
+.check strong { font-weight: 500; }
+.box { width: 22px; height: 22px; flex: none; display: flex; align-items: center; justify-content: center; border: 1px solid var(--color-line); font: 600 12px var(--font-code); color: var(--color-stone); }
+.box.done { border-color: var(--color-violet); background: var(--color-violet); color: var(--color-on-violet); }
+.box.todo { border-color: var(--color-marker); color: var(--color-marker); }
+.box.busy { color: var(--color-violet-text); animation: wait 1s steps(1) infinite; }
+.panel { border: 1px solid var(--color-line); background: var(--color-surface); }
+.panel > .mono { padding: 9px 14px; border-bottom: 1px solid var(--color-line-soft); }
+.panel > ul { padding: 12px 14px 12px 32px; }
+
+/* Side panel */
+.run { display: flex; flex-direction: column; min-height: 100vh; }
+.run-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 22px 20px; border-bottom: 1px solid var(--color-line-soft); }
+.run-head h2 { margin-top: 8px; font-size: 17px; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+.time { flex: none; font: 900 60px/1 var(--font-display); color: var(--color-violet-text); }
+.status { display: inline-flex; align-items: center; gap: 7px; padding: 2px 8px; background: var(--color-raised); color: var(--color-stone); font: 12px/1.5 var(--font-code); text-transform: lowercase; }
+.status::before { content: ''; width: 7px; height: 7px; background: currentColor; }
+.status.active { background: var(--color-marker-tint); color: var(--color-marker); }
+.status.review { background: var(--color-violet-tint); color: var(--color-violet-soft); }
+.status.good { background: var(--color-success-tint); color: var(--color-success); }
+.status.bad { background: var(--color-danger-tint); color: var(--color-danger); }
+.question { display: flex; flex-direction: column; gap: 10px; padding: 16px 20px; border-bottom: 1px solid var(--color-marker); background: var(--color-marker-tint); }
+.question h3 { font-size: 15px; font-weight: 500; color: var(--color-marker); }
+.question p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.steps { padding: 10px 20px; border-bottom: 1px solid var(--color-line-soft); }
+.step { display: flex; align-items: flex-start; gap: 12px; padding: 5px 0; font-size: 13.5px; }
+.step > span:nth-child(2) { flex: 1; }
+.step.waiting { color: var(--color-faint); }
+.blocks { display: flex; flex: none; gap: 2px; padding-top: 4px; }
+.blocks i { width: 7px; height: 12px; background: var(--color-line-row); }
+.step.done .blocks i { background: var(--color-violet); }
+.step.failed .blocks i { background: var(--color-danger); }
+.step.active .blocks i { background: var(--color-marker); animation: wait 1s steps(1) infinite; }
+.diff { border-bottom: 1px solid var(--color-line-soft); font: 12px/1.6 var(--font-code); }
+.diff .path { padding: 6px 20px; color: var(--color-stone); overflow-wrap: anywhere; }
+.diff .ln { padding: 3px 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff .removed { background: var(--color-danger-tint); color: var(--color-danger); }
+.diff .added { background: var(--color-success-tint); color: var(--color-success); }
+.run-foot { margin-top: auto; padding: 18px 20px; border-top: 1px solid var(--color-line-soft); display: flex; flex-direction: column; gap: 12px; }
+.row { display: flex; align-items: center; gap: 12px; }
+.row .btn.main, .row .input { flex: 1; min-width: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}

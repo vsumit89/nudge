@@ -9,23 +9,25 @@ import pytest
 from app import config
 
 _dev = urlsplit(os.environ.get("DATABASE_URL") or config.settings.database_url)
-TEST_URL = urlunsplit(_dev._replace(path="/nudge_test"))
+TEST_DB = os.environ.get("TEST_DB", "nudge_test")  # a name each lets two test runs go side by side
+TEST_URL = urlunsplit(_dev._replace(path=f"/{TEST_DB}"))
 
 with psycopg.connect(urlunsplit(_dev), autocommit=True) as admin:
-    admin.execute("drop database if exists nudge_test with (force)")
-    admin.execute("create database nudge_test")
+    admin.execute(f"drop database if exists {TEST_DB} with (force)")
+    admin.execute(f"create database {TEST_DB}")
 
 object.__setattr__(config.settings, "database_url", TEST_URL)
 
-from fastapi.testclient import TestClient  # noqa: E402
+from fastapi.testclient import TestClient
 
-from app import harness, migrate  # noqa: E402
-from app.auth import google  # noqa: E402
-from app.main import app  # noqa: E402
+from app import connection_test, harness, migrate
+from app.auth import google
+from app.main import app
 
 object.__setattr__(config.settings, "github", None)  # tests never talk to the real GitHub App
 migrate.main()
 harness.STEP_SECONDS = 0
+connection_test.WAIT_SECONDS = 0
 
 
 @pytest.fixture(scope="session")

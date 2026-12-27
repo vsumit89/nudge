@@ -5,8 +5,8 @@ export function ConnectRepoStep({ onDone }: { onDone: () => void }) {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="font-display text-2xl font-bold tracking-tight">Connect a repository</h1>
-        <p className="mt-1 text-sm text-muted-foreground">The code behind the pages you want to improve.</p>
+        <h1 className="font-display text-4xl font-black leading-none">Connect a repository</h1>
+        <p className="mt-2.5 text-[15px] leading-relaxed text-muted-foreground">The code behind the pages you want to improve.</p>
       </div>
       <ConnectRepoForm
         returnTo="/onboarding?step=repo"
