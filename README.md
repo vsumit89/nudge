@@ -2,11 +2,28 @@
 
 Point at your running app, say what should change, and get a pull request.
 
+[![Demo: a note on a page becomes a pull request](docs/demo.gif)](docs/demo.mp4)
+
+<sub>A real request, with the agent's 9 minutes sped up. Click for the full-quality video.</sub>
+
 1. **Point.** With the browser extension, click an element or draw a box, and write a note in plain words.
 2. **The agent works.** A coding agent changes the code in a locked-down Docker sandbox, inside the rules you set for the repo.
 3. **Your team approves.** Lint and type checks run, a pull request opens, and a person reviews it.
 
 Runs asked for by a Requester wait until a Reviewer or Admin approves them.
+
+## How it works
+
+![Nudge's architecture: the extension and dashboard talk to the API, which runs the agent in Docker and opens pull requests on GitHub](docs/architecture.png)
+
+1. The extension sends your note, with the files behind what you pointed at.
+2. If a Requester sent it, a Reviewer or Admin approves it in the dashboard.
+3. The API gets your code from GitHub and puts a copy in a new sandbox, with the note.
+4. The agent works there. It reaches the AI model only through the proxy, which holds the key.
+5. The API takes the changed files, undoes anything your rules don't allow, and runs your checks.
+6. The API opens the pull request.
+
+To edit the diagram, open [docs/architecture.excalidraw](docs/architecture.excalidraw) at [excalidraw.com](https://excalidraw.com).
 
 ## What's in here
 
