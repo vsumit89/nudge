@@ -2,9 +2,9 @@
 
 Point at your running app, say what should change, and get a pull request.
 
-[![Demo: a note on a page becomes a pull request](docs/demo.gif)](docs/demo.mp4)
+[![Demo: a note on a page becomes a pull request](docs/demo.gif)](https://youtu.be/08e5ZpdZAmY)
 
-**GIF stuck or slow to load? [Watch the demo video](https://github.com/vsumit89/nudge/blob/main/docs/demo.mp4)**
+**GIF stuck or slow to load? [Watch the demo on YouTube](https://youtu.be/08e5ZpdZAmY)**
 
 <sub>A real request, with the agent's 9 minutes sped up.</sub>
 
