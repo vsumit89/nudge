@@ -4,7 +4,9 @@ Point at your running app, say what should change, and get a pull request.
 
 [![Demo: a note on a page becomes a pull request](docs/demo.gif)](docs/demo.mp4)
 
-<sub>A real request, with the agent's 9 minutes sped up. Click for the full-quality video.</sub>
+**GIF stuck or slow to load? [Watch the demo video](https://github.com/vsumit89/nudge/blob/main/docs/demo.mp4)**
+
+<sub>A real request, with the agent's 9 minutes sped up.</sub>
 
 1. **Point.** With the browser extension, click an element or draw a box, and write a note in plain words.
 2. **The agent works.** A coding agent changes the code in a locked-down Docker sandbox, inside the rules you set for the repo.
