@@ -1,9 +1,9 @@
 from urllib.parse import parse_qs, urlsplit
 
 from fastapi.testclient import TestClient
+from test_requests import payload
 
 from app.main import app
-from test_requests import payload
 
 
 def make_org(client, name="Acme", repo=None):

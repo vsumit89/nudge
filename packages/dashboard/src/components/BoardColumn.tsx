@@ -13,22 +13,20 @@ export function BoardColumn({
   return (
     <section
       aria-label={column.title}
-      className="flex min-w-[232px] flex-1 snap-start flex-col gap-2.5 rounded-xl bg-surface-nav p-2.5"
+      className="flex min-w-[238px] flex-1 snap-start flex-col border border-line-soft"
     >
-      <h2 className="flex items-center gap-2 px-1.5 pt-1 text-[13px] font-semibold">
-        <span className={cn('h-2 w-2 flex-none rounded-full', column.dotClass)} aria-hidden="true" />
+      <h3 className="flex items-center gap-2.5 border-b border-line-soft px-3.5 py-2.5 font-mono text-[13px]">
+        <span className={cn('h-2 w-2 flex-none', column.dotClass)} aria-hidden="true" />
         {column.title}
-        <span className="ml-auto font-mono text-xs font-normal text-muted-foreground">
-          {requests.length}
-        </span>
-      </h2>
-      {requests.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-line px-3 py-6 text-center text-xs text-muted-foreground">
-          {column.hint}
-        </p>
-      ) : (
-        requests.map((req) => <RequestCard key={req.id} request={req} />)
-      )}
+        <span className="ml-auto text-muted-foreground">{requests.length}</span>
+      </h3>
+      <div className="flex flex-col gap-2 p-2">
+        {requests.length === 0 ? (
+          <p className="px-3 py-7 text-center font-mono text-xs text-faint">{column.hint}</p>
+        ) : (
+          requests.map((req) => <RequestCard key={req.id} request={req} />)
+        )}
+      </div>
     </section>
   );
 }

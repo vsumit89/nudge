@@ -24,7 +24,7 @@ export const TokenChange = z.object({
 
 export const Note = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('element'), text: z.string().min(1).max(2000), element: ElementRef }),
-  z.object({ kind: z.literal('box'), text: z.string().min(1).max(2000), box: Rect, elementsInside: z.array(ElementRef.pick({ source: true, tag: true })).max(20) }),
+  z.object({ kind: z.literal('box'), text: z.string().min(1).max(2000), box: Rect, elementsInside: z.array(ElementRef.pick({ source: true, tag: true, text: true, nearby: true })).max(20) }),
   z.object({
     kind: z.literal('edit'),
     element: ElementRef,

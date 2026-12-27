@@ -3,6 +3,7 @@
 
 export type HarnessProviderId =
   | 'simulated'
+  | 'connection-test'
   | 'claude-code'
   | 'codex-cli'
   | 'gemini-cli'
@@ -28,6 +29,15 @@ export const HARNESS_PROVIDERS: HarnessProviderMeta[] = [
     status: 'ready',
     models: ['nudge-sim-v1'],
     supportsLocalSandbox: true,
+  },
+  {
+    id: 'connection-test',
+    name: 'Connection test',
+    description: 'No AI. Always makes the same change to the RavenMail demo: in restore requests, Status moves left and Threats moves right. Opens a real pull request on GitHub, so you can see that everything is connected.',
+    commandHint: 'one real pull request',
+    status: 'ready',
+    models: [],
+    supportsLocalSandbox: false,
   },
   {
     id: 'claude-code',
@@ -67,11 +77,11 @@ export const HARNESS_PROVIDERS: HarnessProviderMeta[] = [
   },
   {
     id: 'custom',
-    name: 'Custom Nudge harness',
-    description: 'Plug in your own internal worker loop over the same HarnessEvent stream.',
-    commandHint: 'custom adapter',
-    status: 'planned',
-    models: ['Custom'],
+    name: 'Nudge agent',
+    description: "A real agent. Works on your code in a locked-down Docker sandbox, follows your rules, runs lint and types, asks when a note is unclear, and opens a pull request. Your code is sent to the model's host.",
+    commandHint: 'opencode in docker',
+    status: 'ready',
+    models: ['deepseekv4.1-flash-1214', 'glm5.3-flash', 'glm5.3'],
     supportsLocalSandbox: true,
   },
 ];
@@ -85,6 +95,9 @@ export type HarnessEventKind =
   | 'check_result'
   | 'diff_ready'
   | 'needs_human'
+  | 'question'
+  | 'message'
+  | 'sandbox'
   | 'usage'
   | 'done'
   | 'error';

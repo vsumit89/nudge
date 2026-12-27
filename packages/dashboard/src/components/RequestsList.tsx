@@ -1,49 +1,31 @@
-import { useState } from 'react';
 import type { RequestRecord } from '@nudge/shared';
-import { Card } from '@/components/ui/card';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { groupRequests, type GroupBy } from '@/lib/board';
+import { cn } from '@/lib/utils';
 import { RequestGroupSection } from './RequestGroupSection';
+import { REQUEST_COLUMNS } from './RequestRow';
 
-const GROUP_KEY = 'nudge.requests.groupBy';
-
-function savedGroupBy(): GroupBy {
-  const saved = localStorage.getItem(GROUP_KEY);
-  return saved === 'person' || saved === 'page' ? saved : 'status';
-}
-
-export function RequestsList({ requests }: { requests: RequestRecord[] }) {
-  const [groupBy, setGroupBy] = useState<GroupBy>(savedGroupBy);
-
-  const change = (next: string) => {
-    setGroupBy(next as GroupBy);
-    localStorage.setItem(GROUP_KEY, next);
-  };
-
+export function RequestsList({ requests, groupBy }: { requests: RequestRecord[]; groupBy: GroupBy }) {
   return (
-    <div>
-      <div className="mb-2.5 flex items-center justify-end gap-2 text-[13px] text-muted-foreground">
-        Group by
-        <Select value={groupBy} onValueChange={change}>
-          <SelectTrigger aria-label="Group by" className="h-8 w-[112px] rounded-md text-[13px]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="status">Status</SelectItem>
-            <SelectItem value="person">Person</SelectItem>
-            <SelectItem value="page">Page</SelectItem>
-          </SelectContent>
-        </Select>
+    <div className="border border-border">
+      <div
+        aria-hidden="true"
+        className={cn(REQUEST_COLUMNS, 'border-b border-line-soft py-2.5 font-mono text-xs text-muted-foreground')}
+      >
+        <span>id</span>
+        <span>request</span>
+        <span className="max-md:hidden">status</span>
+        <span className="max-lg:hidden">run</span>
+        <span className="max-lg:hidden">time</span>
+        <span className="max-md:hidden">pr</span>
+        <span className="text-right max-lg:hidden">updated</span>
       </div>
-      <Card className="overflow-hidden">
-        {requests.length === 0 ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">No requests match this filter yet.</p>
-        ) : (
-          groupRequests(requests, groupBy).map((group) => (
-            <RequestGroupSection key={`${groupBy}-${group.id}`} group={group} />
-          ))
-        )}
-      </Card>
+      {requests.length === 0 ? (
+        <p className="px-[18px] py-6 text-sm text-muted-foreground">No requests match this filter yet.</p>
+      ) : (
+        groupRequests(requests, groupBy).map((group) => (
+          <RequestGroupSection key={`${groupBy}-${group.id}`} group={group} />
+        ))
+      )}
     </div>
   );
 }

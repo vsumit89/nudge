@@ -50,16 +50,16 @@ export function RepoPicker({
           </a>
         </Button>
       </div>
-      <div role="radiogroup" aria-label="Repository" className="mt-2 max-h-[228px] overflow-y-auto rounded-md border border-border-subtle">
+      <div role="radiogroup" aria-label="Repository" className="mt-2 max-h-[228px] overflow-y-auto border border-border">
         {repos.map((repo) => {
           const selected = value?.name === repo.name;
           return (
             <label
               key={repo.name}
               className={cn(
-                'flex h-[38px] items-center gap-2 border-b border-border-row px-3 text-sm transition-colors last:border-b-0 focus-within:bg-surface-hover',
-                repo.connected ? 'text-muted-foreground' : 'cursor-pointer hover:bg-surface-hover',
-                selected && 'bg-primary-tint text-primary-dark hover:bg-primary-tint focus-within:bg-primary-tint'
+                'flex h-[38px] items-center gap-2 border-b border-line-row px-3 text-sm transition-colors last:border-b-0 focus-within:bg-secondary',
+                repo.connected ? 'text-muted-foreground' : 'cursor-pointer hover:bg-secondary',
+                selected && 'bg-violet-tint text-violet-soft hover:bg-violet-tint focus-within:bg-violet-tint'
               )}
             >
               <input
@@ -72,7 +72,7 @@ export function RepoPicker({
               />
               <span className="min-w-0 truncate font-mono text-[13px]">{repo.name}</span>
               {repo.private && <Lock className="h-3 w-3 flex-none text-muted-foreground" aria-label="Private" />}
-              <span className="ml-auto flex-none text-xs">
+              <span className="ml-auto flex-none font-mono text-xs">
                 {repo.connected ? 'Connected' : selected && <Check className="h-4 w-4 animate-card-in" aria-hidden="true" />}
               </span>
             </label>

@@ -6,7 +6,7 @@ export function Avatar({ name, url }: { name: string; url: string | null }) {
   return (
     <span
       aria-hidden="true"
-      className="inline-flex h-8 w-8 flex-none items-center justify-center rounded-full bg-primary-tint text-xs font-semibold text-primary-dark"
+      className="inline-flex h-8 w-8 flex-none items-center justify-center rounded-full bg-violet-tint font-mono text-xs font-semibold text-violet-soft"
     >
       {name[0]?.toUpperCase()}
     </span>

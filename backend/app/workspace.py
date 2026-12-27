@@ -3,7 +3,7 @@
 from fastapi import APIRouter
 
 from app.auth.deps import Admin, Member
-from app.db import Conn, fetch_one
+from app.db import Conn, fetch_all, fetch_one
 from app.schemas import UpdateSettings
 
 router = APIRouter(prefix="/v1/settings")
@@ -11,12 +11,13 @@ router = APIRouter(prefix="/v1/settings")
 
 async def _read(conn, org_id) -> dict:
     org = await fetch_one(conn, "select * from orgs where id = %s", (org_id,))
-    used = await fetch_one(
+    used = await fetch_all(
         conn,
         """
-        select coalesce(sum(run.cost_usd), 0) as usd
+        select run.currency, sum(run.cost) as cost
         from runs run join requests r on r.id = run.request_id
-        where r.org_id = %s and run.created_at >= date_trunc('month', now())
+        where r.org_id = %s and run.created_at >= date_trunc('month', now()) and run.currency is not null
+        group by run.currency
         """,
         (org_id,),
     )
@@ -28,8 +29,9 @@ async def _read(conn, org_id) -> dict:
             "onEveryRun": org["notify_every_run"],
         },
         "budget": {
-            "monthlyLimitUsd": float(org["monthly_limit_usd"]),
-            "usedThisMonthUsd": round(float(used["usd"]), 2),
+            "monthlyLimit": float(org["monthly_limit"]),
+            "currency": org["budget_currency"],
+            "usedThisMonth": {u["currency"]: round(float(u["cost"]), 2) for u in used},
             "pauseAtLimit": org["pause_at_limit"],
         },
         "defaultWorkerProvider": org["default_worker_provider"],
@@ -53,7 +55,7 @@ async def update_settings(body: UpdateSettings, admin: Admin, conn: Conn) -> dic
         )
     if b := body.budget:
         await conn.execute(
-            "update orgs set monthly_limit_usd = %s, pause_at_limit = %s where id = %s",
-            (b.monthly_limit_usd, b.pause_at_limit, admin.org_id),
+            "update orgs set monthly_limit = %s, budget_currency = %s, pause_at_limit = %s where id = %s",
+            (b.monthly_limit, b.currency, b.pause_at_limit, admin.org_id),
         )
     return await _read(conn, admin.org_id)

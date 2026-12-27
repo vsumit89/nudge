@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from pydantic.alias_generators import to_camel
 
 Role = Literal["Requester", "Reviewer", "Admin"]
-Provider = Literal["simulated", "claude-code", "codex-cli", "gemini-cli", "opencode", "custom"]
+Provider = Literal["simulated", "connection-test", "claude-code", "codex-cli", "gemini-cli", "opencode", "custom"]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 Email = Annotated[
     str, StringConstraints(strip_whitespace=True, to_lower=True, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
@@ -45,7 +45,8 @@ class Notifications(Body):
 
 
 class Budget(Body):
-    monthly_limit_usd: float = Field(ge=0, le=1_000_000)
+    monthly_limit: float = Field(ge=0, le=1_000_000)
+    currency: Literal["USD", "INR"]
     pause_at_limit: bool = True
 
 
@@ -99,10 +100,12 @@ class SaveTokens(Body):
 
 
 class Limits(Body):
-    max_files: int = Field(ge=1)
-    max_lines: int = Field(ge=1)
-    max_tries: int = Field(ge=1)
-    max_minutes: int = Field(ge=1)
+    """None is no limit."""
+
+    max_files: int | None = Field(ge=1)
+    max_lines: int | None = Field(ge=1)
+    max_tries: int | None = Field(ge=1)
+    max_minutes: int | None = Field(ge=1)
 
 
 class Check(Body):
@@ -125,10 +128,17 @@ class UpdateRules(Body):
     limits: Limits | None = None
     checks: list[Check] | None = None
     triage: Triage | None = None
+    agents_md: str | None = Field(None, max_length=100_000)
+    agents_md_before: str | None = None  # the text it was changed from, so nobody's writing is overwritten
+
+    def rules_json(self) -> dict:
+        """Only what was sent. A limit that's off stays in, as null."""
+        rules = self.model_dump(by_alias=True, exclude_none=True, exclude={"agents_md", "agents_md_before"})
+        return rules | ({"limits": self.limits.model_dump(by_alias=True)} if self.limits else {})
 
 
 class UpdateSetup(Body):
-    step_id: Literal["github_app", "agents_md", "staging_url"]
+    step_id: Literal["github_app", "staging_url"]
     done: bool
     value: str | None = Field(None, max_length=500)
 
@@ -156,15 +166,15 @@ class Nearby(Body):
 class InnerElement(Body):
     source: str
     tag: str
+    text: str | None = Field(None, max_length=200)
+    nearby: list[Nearby] | None = Field(None, max_length=5)
 
 
 class ElementRef(InnerElement):
     component: str | None = None
     selector: str
-    text: str | None = Field(None, max_length=200)
     rect: Rect
     styles: dict[str, str] | None = None
-    nearby: list[Nearby] | None = Field(None, max_length=5)
 
 
 class TokenChange(Body):
@@ -229,6 +239,11 @@ class CreateRequest(Body):
 
 
 class Followup(Body):
+    text: Text
+
+
+class Answer(Body):
+    question_id: str = Field(max_length=200)
     text: Text
 
 

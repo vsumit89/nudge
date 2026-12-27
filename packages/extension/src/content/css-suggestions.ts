@@ -1,6 +1,7 @@
 import { PROPERTY_GROUPS, type Token } from '@nudge/shared';
 import { PROPERTIES, propertyByName } from './css-properties';
 import type { Context } from './css-text';
+import type { MenuIcon } from './menu-icons';
 import { toHex } from './page-css';
 import { propertiesFor } from './token-property';
 
@@ -11,6 +12,11 @@ export interface Suggestion {
   title: string;
   detail: string;
   swatch?: string;
+  icon?: MenuIcon;
+  /** A second line, under the title. */
+  sub?: string;
+  /** Shown once above the first suggestion that has it. */
+  heading?: string;
 }
 
 export interface Sources {
@@ -49,15 +55,23 @@ function properties(rawQuery: string, src: Sources): Suggestion[] {
         .map((name) => ({ name, label: '', score: rank(query, name, '') + 0.5 }));
   const search: Suggestion[] =
     rank(query, 'token', 'design variable') < Infinity
-      ? [{ kind: 'token-search', insert: '/token ', title: 'token', detail: 'Search your design tokens' }]
+      ? [{ kind: 'token-search', insert: '/token ', title: 'Design token', sub: 'Use a value from your system', detail: '', icon: 'token' }]
       : [];
   const found = [...basics, ...others]
     .filter((p) => p.score < Infinity)
     .sort((a, b) => a.score - b.score)
     .slice(0, MAX)
     .map((p): Suggestion => {
-      const now = src.initial[p.name];
-      return { kind: 'property', insert: p.name, title: p.name, detail: [p.label, now && `now ${short(toHex(now), 18)}`].filter(Boolean).join(' · ') };
+      const group = propertyByName.get(p.name)?.group ?? 'More';
+      return {
+        kind: 'property',
+        insert: p.name,
+        title: p.label || p.name,
+        sub: p.label && p.name,
+        detail: short(toHex(src.initial[p.name] ?? ''), 14), // what it is now
+        icon: group,
+        heading: query ? undefined : group,
+      };
     });
   return [...search, ...found];
 }
@@ -116,11 +130,11 @@ function values(ctx: Extract<Context, { kind: 'value' }>, src: Sources): Suggest
   for (const t of src.tokens) {
     const literal = t.resolved ?? t.value;
     if (!groups.includes(t.group) || !`${t.name} ${literal}`.toLowerCase().includes(word)) continue;
-    add({ insert: `${kept}var(--${t.name})`, title: t.name, detail: `${short(literal)} · design token`, swatch: isColor ? literal : undefined });
+    add({ insert: `${kept}var(--${t.name})`, title: t.name, detail: short(literal), heading: 'Design tokens', swatch: isColor ? literal : undefined });
   }
   for (const value of [...(isColor ? src.colors : []), ...(known?.values ?? ['inherit', 'initial', 'unset'])]) {
     if (value.toLowerCase().includes(query)) {
-      add({ insert: kept + value, title: value, detail: src.colors.includes(value) && isColor ? 'On this page' : '', swatch: isColor ? value : undefined });
+      add({ insert: kept + value, title: value, detail: '', heading: src.colors.includes(value) && isColor ? 'On this page' : 'Values', swatch: isColor ? value : undefined });
     }
   }
   return out.slice(0, MAX);

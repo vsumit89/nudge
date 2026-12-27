@@ -19,7 +19,7 @@ from app.tokens import TokenParseError, group_tokens, parse_tokens
 log = logging.getLogger("nudge.repos")
 router = APIRouter(prefix="/v1/repos")
 
-AGENTS_MD_PREVIEW_CHARS = 20_000
+AGENTS_MD_CHARS = 100_000  # as in UpdateRules
 
 # Not on npm yet, so it installs from the file `npm run pack:source` makes on this computer.
 SOURCE_PLUGIN = Path(__file__).resolve().parents[2] / "packages/source/nudge-source-0.1.0.tgz"
@@ -28,7 +28,8 @@ SOURCE_PLUGIN = Path(__file__).resolve().parents[2] / "packages/source/nudge-sou
 def to_json(row: dict) -> dict:
     """RepoRecord in api-types.ts. `status` and the found/installed flags follow from the setup steps."""
     labels = row["source_labels"]
-    steps = [s | {"done": bool(labels and labels["found"])} if s["id"] == "source_plugin" else s for s in row["setup_steps"]]
+    seen = {"source_plugin": bool(labels and labels["found"]), "agents_md": bool(row["agents_md"].strip())}
+    steps = [s | {"done": seen.get(s["id"], s["done"])} for s in row["setup_steps"]]
     done = {s["id"] for s in steps if s["done"]}
     status = "ready" if len(done) == len(steps) else "setting_up" if done else "not_set_up"
     repo = {
@@ -37,7 +38,7 @@ def to_json(row: dict) -> dict:
         "defaultBranch": row["default_branch"],
         "codeHost": row["code_host"],
         "sourceLabels": labels,
-        "agentsMdFound": "agents_md" in done,
+        "agentsMd": row["agents_md"],
         "status": status,
         "setupSteps": steps,
         "rules": row["rules"],
@@ -95,7 +96,7 @@ def _setup_steps(staging_url: str) -> list[dict]:
     ]
 
 
-def _default_rules(name: str, provider: str) -> dict:
+def _default_rules(provider: str) -> dict:
     return {
         "allowedPaths": ["src/components/**", "src/styles/**"],
         "blockedPaths": ["package.json", ".github/**", ".env*"],
@@ -112,7 +113,6 @@ def _default_rules(name: str, provider: str) -> dict:
             "agentModel": "Claude Sonnet",
             "workerProvider": provider,
         },
-        "agentsMdPreview": f"# {name}\n\nAdd AGENTS.md to your repo root to guide the agent.",
     }
 
 
@@ -203,27 +203,28 @@ async def _set_address(conn, row: dict, address: str) -> None:
     )
 
 
+async def _agents_md_file(host: str, connection_id: str, repo: str) -> str | None:
+    text = await HOSTS[host].read_file(connection_id, repo, "AGENTS.md")
+    return text and text.replace("\r\n", "\n").replace("\0", "")[:AGENTS_MD_CHARS]
+
+
 async def _link(conn, row: dict, connection: RepoConnection, default_branch: str) -> None:
-    """Records the connection, and reads AGENTS.md if the repo has one."""
-    done = {"github_app"}
-    try:
-        text = await HOSTS[connection.host].read_file(connection.connection_id, row["name"], "AGENTS.md")
-    except CodeHostError as e:
-        log.warning("reading AGENTS.md from %s failed: %s", row["name"], e)  # not worth blocking on
-        text = None
-    if text is not None:
-        done.add("agents_md")
-        row["rules"]["agentsMdPreview"] = text[:AGENTS_MD_PREVIEW_CHARS]
+    """Records the connection, and starts from the repo's own AGENTS.md unless one was written here."""
+    if not row["agents_md"].strip():
+        try:
+            row["agents_md"] = await _agents_md_file(connection.host, connection.connection_id, row["name"]) or ""
+        except CodeHostError as e:
+            log.warning("reading AGENTS.md from %s failed: %s", row["name"], e)  # not worth blocking on
     for step in row["setup_steps"]:
-        step["done"] = step["done"] or step["id"] in done
+        step["done"] = step["done"] or step["id"] == "github_app"
     await conn.execute(
         """
-        update repos set code_host = %s, connection_id = %s, default_branch = %s, setup_steps = %s, rules = %s
+        update repos set code_host = %s, connection_id = %s, default_branch = %s, setup_steps = %s, agents_md = %s
         where id = %s
         """,
         (
             connection.host, connection.connection_id, default_branch,
-            Jsonb(row["setup_steps"]), Jsonb(row["rules"]), row["id"],
+            Jsonb(row["setup_steps"]), row["agents_md"], row["id"],
         ),
     )
 
@@ -247,7 +248,7 @@ async def create_repo(body: CreateRepo, admin: Admin, conn: Conn) -> dict:
             [url],
             body.default_branch,
             Jsonb(_setup_steps(url)),
-            Jsonb(_default_rules(name, org["default_worker_provider"])),
+            Jsonb(_default_rules(org["default_worker_provider"])),
         ),
     )
     row = await get_repo(conn, admin.org_id, name, lock=True)
@@ -322,9 +323,28 @@ async def record_source_check(owner: str, name: str, body: SourceCheck, member: 
 @router.patch("/{owner}/{name}/rules")
 async def update_rules(owner: str, name: str, body: UpdateRules, admin: Admin, conn: Conn) -> dict:
     row = await get_repo(conn, admin.org_id, f"{owner}/{name}", lock=True)
-    row["rules"] = {**row["rules"], **body.json_dict()}
-    await conn.execute("update repos set rules = %s where id = %s", (Jsonb(row["rules"]), row["id"]))
+    row["rules"] = {**row["rules"], **body.rules_json()}
+    if body.agents_md is not None:
+        if body.agents_md_before != row["agents_md"]:
+            raise ApiError(409, "agents_md_changed", "Someone else just changed AGENTS.md. Copy your text, then reload the page.")
+        row["agents_md"] = body.agents_md
+    await conn.execute(
+        "update repos set rules = %s, agents_md = %s where id = %s", (Jsonb(row["rules"]), row["agents_md"], row["id"])
+    )
     return to_json(row)
+
+
+@router.get("/{owner}/{name}/agents-md-file")
+async def read_agents_md_file(owner: str, name: str, admin: Admin, conn: Conn) -> dict:
+    """The AGENTS.md that's in the repo itself, to start from. Null if it has none."""
+    row = await get_repo(conn, admin.org_id, f"{owner}/{name}")
+    if row["code_host"] is None:
+        raise ApiError(409, "not_connected", f"Connect {row['name']} to GitHub first, under Setup.")
+    try:
+        return {"text": await _agents_md_file(row["code_host"], row["connection_id"], row["name"])}
+    except CodeHostError as e:
+        log.warning("reading AGENTS.md from %s failed: %s", row["name"], e)
+        raise ApiError(502, "host_failed", "GitHub didn't answer as expected. Please try again.") from None
 
 
 @router.patch("/{owner}/{name}/setup")

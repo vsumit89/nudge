@@ -6,10 +6,10 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from test_auth_orgs import make_org
 
 from app.code_hosts import HOSTS, Access, CodeHostError, HostRepo, github
 from app.config import GithubSettings, settings
-from test_auth_orgs import make_org
 
 CALLBACK = "http://localhost:5183/api/v1/github/callback"
 HOST = HOSTS["github"]
@@ -43,7 +43,7 @@ def github_says(monkeypatch):
                 raise result
             return result
 
-        async def read_file(connection_id, repo, path):
+        async def read_file(connection_id, repo, path, *, ref=None):
             if isinstance(agents_md, Exception):
                 raise agents_md
             return agents_md
@@ -100,7 +100,8 @@ def test_connect_and_pick_a_repo(sign_in, app_config, github_says):
     repo = add(c, "Acme/Web", stagingUrl="s.acme.app/*").json()
     assert (repo["id"], repo["codeHost"], repo["defaultBranch"]) == ("acme/web", "github", "develop")
     assert [s["done"] for s in repo["setupSteps"]] == [True, True, False, True]
-    assert repo["rules"]["agentsMdPreview"] == "# House rules"
+    assert repo["agentsMd"] == "# House rules"
+    assert c.get("/v1/repos/acme/web/agents-md-file").json() == {"text": "# House rules"}
     [account] = accounts(c)
     assert [(r["name"], r["connected"]) for r in account["repos"]] == [("acme/web", True), ("acme/docs", False)]
     assert add(c).status_code == 409
@@ -110,9 +111,12 @@ def test_typed_repo_can_be_connected_later(sign_in, app_config, github_says):
     c = sign_in("typed@gh.com")
     make_org(c, repo="acme/web")
     c.patch("/v1/repos/acme/web/setup", json={"stepId": "staging_url", "done": True, "value": "s.acme.app/*"})
-    github_says([access("acme/web")])
+    assert c.get("/v1/repos/acme/web/agents-md-file").status_code == 409
+    c.patch("/v1/repos/acme/web/rules", json={"agentsMd": "Mine", "agentsMdBefore": ""})
+    github_says([access("acme/web")], agents_md="Theirs")
     connect(c)
     repo = add(c, stagingUrl="new.acme.app").json()
+    assert repo["agentsMd"] == "Mine"  # what someone wrote here isn't replaced
     assert repo["codeHost"] == "github" and repo["urlPatterns"] == ["new.acme.app"]
     assert len(c.get("/v1/repos").json()["repos"]) == 1
 
@@ -167,7 +171,7 @@ def test_agents_md_failure_doesnt_block_connecting(sign_in, app_config, github_s
     github_says([access("acme/web")], agents_md=CodeHostError("down"))
     connect(c)
     repo = add(c).json()
-    assert repo["codeHost"] == "github" and not repo["agentsMdFound"]
+    assert repo["codeHost"] == "github" and repo["agentsMd"] == ""
 
 
 def test_members_cant_connect(sign_in, app_config):

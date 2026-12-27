@@ -47,7 +47,8 @@ def ts():
     }}));
     """
     out = subprocess.run(
-        ["npx", "tsx", "--input-type=module", "-e", script], cwd=ROOT, capture_output=True, text=True, timeout=60
+        ["npx", "tsx", "--input-type=module", "-e", script],
+        cwd=ROOT, capture_output=True, text=True, timeout=60, check=False,
     )
     assert out.returncode == 0, out.stderr
     return samples, json.loads(out.stdout)

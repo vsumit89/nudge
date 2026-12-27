@@ -27,11 +27,11 @@ export function CreateOrgStep({ onCreated, onCancel }: { onCreated: () => void; 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
       <div>
-        <h1 className="font-display text-2xl font-bold tracking-tight">Create your organization</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Repos, requests and teammates live here.</p>
+        <h1 className="font-display text-4xl font-black leading-none">Create your organization</h1>
+        <p className="mt-2.5 text-[15px] leading-relaxed text-muted-foreground">Repos, requests and teammates live here.</p>
       </div>
       <div>
-        <label htmlFor="org-name" className="mb-1.5 block text-xs text-muted-foreground">
+        <label htmlFor="org-name" className="mb-1.5 block font-mono text-xs text-muted-foreground">
           Organization name
         </label>
         <Input
@@ -49,8 +49,8 @@ export function CreateOrgStep({ onCreated, onCancel }: { onCreated: () => void; 
           {error}
         </p>
       )}
-      <div className="flex gap-2">
-        <Button type="submit" disabled={busy || !name.trim()} className="flex-1">
+      <div className="flex gap-4">
+        <Button type="submit" busy={busy} disabled={!name.trim()} className="flex-1">
           {busy ? 'Creating…' : 'Create organization'}
         </Button>
         {onCancel && (

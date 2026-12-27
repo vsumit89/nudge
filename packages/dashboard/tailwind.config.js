@@ -3,30 +3,25 @@ export default {
   darkMode: ['class'],
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
-    container: {
-      center: true,
-      padding: '2rem',
-      screens: {
-        '2xl': '1280px',
-      },
-    },
     extend: {
+      maxWidth: {
+        page: '1384px',
+      },
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'],
-        display: ["'Bricolage Grotesque'", 'Inter', 'sans-serif'],
-        mono: ["'JetBrains Mono'", 'ui-monospace', 'monospace'],
+        sans: 'var(--font-ui)',
+        display: ['var(--font-display)', { fontFeatureSettings: 'normal' }],
+        mono: 'var(--font-code)',
       },
       colors: {
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
-        background: 'hsl(var(--background))',
-        foreground: 'hsl(var(--foreground))',
+        background: 'hsl(var(--background) / <alpha-value>)',
+        foreground: 'hsl(var(--foreground) / <alpha-value>)',
         primary: {
           DEFAULT: 'hsl(var(--primary))',
           foreground: 'hsl(var(--primary-foreground))',
           dark: 'var(--color-violet-dark)',
-          tint: 'var(--color-violet-tint)',
         },
         secondary: {
           DEFAULT: 'hsl(var(--secondary))',
@@ -36,6 +31,7 @@ export default {
           DEFAULT: 'hsl(var(--destructive))',
           foreground: 'hsl(var(--destructive-foreground))',
           tint: 'var(--color-danger-tint)',
+          line: 'var(--color-danger-line)',
         },
         muted: {
           DEFAULT: 'hsl(var(--muted))',
@@ -54,9 +50,18 @@ export default {
           foreground: 'hsl(var(--card-foreground))',
         },
         /* Nudge semantic tokens */
+        violet: {
+          text: 'var(--color-violet-text)',
+          soft: 'var(--color-violet-soft)',
+          tint: 'var(--color-violet-tint)',
+          wash: 'var(--color-violet-wash)',
+          line: 'var(--color-violet-line)',
+        },
         marker: {
           DEFAULT: 'var(--color-marker)',
+          foreground: 'var(--color-on-marker)',
           tint: 'var(--color-marker-tint)',
+          line: 'var(--color-marker-line)',
         },
         success: {
           DEFAULT: 'var(--color-success)',
@@ -68,46 +73,49 @@ export default {
           yellow: 'var(--color-google-yellow)',
           red: 'var(--color-google-red)',
         },
-        paper: 'var(--color-paper)',
-        ink: 'var(--color-ink)',
-        stone: 'var(--color-stone)',
-        line: 'var(--color-line)',
-        'border-subtle': 'var(--color-border-subtle)',
-        'border-row': 'var(--color-border-row)',
-        'surface-warm': 'var(--color-surface-warm)',
-        'surface-hover': 'var(--color-surface-hover)',
-        'surface-nav': 'var(--color-surface-nav)',
-        'marker-text': 'var(--color-marker-text)',
-        'marker-dot': 'var(--color-marker-dot)',
-        'marker-border': 'var(--color-marker-border)',
-        'marker-bg-soft': 'var(--color-marker-bg-soft)',
-        'violet-border-soft': 'var(--color-violet-border-soft)',
-        'violet-bg-soft': 'var(--color-violet-bg-soft)',
-        'preview-bg': 'var(--color-preview-bg)',
-        'preview-border': 'var(--color-preview-border)',
-        'preview-line': 'var(--color-preview-line)',
-        'preview-text': 'var(--color-preview-text)',
-        'preview-muted': 'var(--color-preview-muted)',
+        faint: 'var(--color-faint)',
+        'line-soft': 'var(--color-line-soft)',
+        'line-row': 'var(--color-line-row)',
       },
       borderRadius: {
-        xl: 'var(--radius-xl)',
-        lg: 'var(--radius-lg)',
-        md: 'var(--radius-md)',
-        sm: 'var(--radius-sm)',
         pin: 'var(--radius-pin)',
       },
       boxShadow: {
         float: 'var(--shadow-float)',
-        card: 'var(--shadow-card)',
+        press: 'var(--shadow-press)',
+        'press-sm': 'var(--shadow-press-sm)',
       },
       keyframes: {
         'card-in': {
           from: { opacity: '0', transform: 'translateY(4px)' },
           to: { opacity: '1', transform: 'none' },
         },
+        // The dialog is centred with a transform, so keep it while it moves.
+        'dialog-in': {
+          from: { opacity: '0', transform: 'translate(-50%, calc(-50% + 8px))' },
+        },
+        // Spinner blocks, and stand-ins for text.
+        wait: {
+          '0%': { opacity: '1' },
+          '50%, 100%': { opacity: '.2' },
+        },
+        breathe: {
+          '50%': { opacity: '.4' },
+        },
+        appear: {
+          from: { opacity: '0' },
+        },
+        blink: {
+          '50%': { opacity: '.35' },
+        },
       },
       animation: {
         'card-in': 'card-in 180ms ease-out',
+        'dialog-in': 'dialog-in 180ms ease-out',
+        wait: 'wait 1s steps(1) infinite',
+        breathe: 'breathe 1.6s ease-in-out infinite',
+        appear: 'appear 160ms ease-out 140ms backwards',
+        blink: 'blink 1.2s steps(2, jump-none) infinite',
       },
     },
   },

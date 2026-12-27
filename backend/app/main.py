@@ -15,7 +15,7 @@ from app.harness import PROVIDERS
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     await pool.open(wait=True)  # fail fast if the database is unreachable
-    await runner.fail_interrupted_runs()
+    await runner.recover()
     yield
     await runner.shutdown()
     await pool.close()

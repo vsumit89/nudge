@@ -1,44 +1,39 @@
 import { statusLabel, type RunStatus } from '@nudge/shared';
-import { Badge } from '@/components/ui/badge';
+import { Badge, type BadgeProps } from '@/components/ui/badge';
+import { STATUS_TONE, type StatusTone } from '@/lib/status';
 import { cn } from '@/lib/utils';
-import { formatDuration } from '../api';
 
-export function StatusPill({ status, elapsedSec }: { status: RunStatus; elapsedSec?: number }) {
-  const variant =
-    status === 'running' || status === 'triaging' || status === 'checking'
-      ? 'marker'
-      : status === 'pr_open'
-      ? 'violet'
-      : status === 'merged'
-      ? 'success'
-      : status === 'needs_human'
-      ? 'neutral'
-      : status === 'queued'
-      ? 'queued'
-      : 'danger';
+const TEXT: Record<StatusTone, string> = {
+  working: 'text-marker',
+  review: 'text-violet-text',
+  done: 'text-success',
+  stopped: 'text-destructive',
+  quiet: 'text-muted-foreground',
+};
 
-  const dotColor =
-    variant === 'marker'
-      ? 'bg-marker-dot'
-      : variant === 'violet'
-      ? 'bg-primary'
-      : variant === 'success'
-      ? 'bg-success'
-      : variant === 'neutral'
-      ? 'bg-stone'
-      : variant === 'queued'
-      ? 'bg-stone opacity-55'
-      : 'bg-destructive';
+const BOX: Record<StatusTone, BadgeProps['variant']> = {
+  working: 'marker',
+  review: 'violet',
+  done: 'success',
+  stopped: 'danger',
+  quiet: 'neutral',
+};
 
-  const label =
-    (status === 'running' || status === 'checking' || status === 'triaging') && elapsedSec
-      ? `${statusLabel(status)} ${formatDuration(elapsedSec)}`
-      : statusLabel(status);
-
+/** A run's status: a coloured square and word, or in a tinted box where it stands alone. */
+export function StatusPill({ status, boxed = false }: { status: RunStatus; boxed?: boolean }) {
+  const tone = STATUS_TONE[status];
+  const label = statusLabel(status);
+  if (boxed) {
+    return (
+      <Badge variant={BOX[tone]} className="lowercase">
+        {label}
+      </Badge>
+    );
+  }
   return (
-    <Badge variant={variant}>
-      <span className={cn('h-[7px] w-[7px] flex-none rounded-full', dotColor)} aria-hidden="true" />
+    <span className={cn('inline-flex items-center gap-2 whitespace-nowrap font-mono text-xs lowercase', TEXT[tone])}>
+      <span className={cn('h-2 w-2 flex-none bg-current', tone === 'working' && 'animate-blink')} aria-hidden="true" />
       {label}
-    </Badge>
+    </span>
   );
 }

@@ -4,61 +4,46 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Map Nudge brand tokens into shadcn/ui semantic CSS variables */
 @layer base {
+  /* The brand tokens as shadcn/ui's variables. HSL, so Tailwind can add opacity. */
   :root {
-    --background: 43 29% 95%;         /* #F7F5F0 paper */
-    --foreground: 228 10% 10%;        /* #17181C ink */
+    --background: 220 20% 2.9%;            /* paper */
+    --foreground: 248.6 21.2% 93.5%;       /* ink */
 
-    --card: 0 0% 100%;                /* #FFFFFF surface */
-    --card-foreground: 228 10% 10%;   /* #17181C ink */
+    --card: 225 15.4% 5.1%;                /* surface */
+    --card-foreground: var(--foreground);
 
-    --popover: 0 0% 100%;             /* #FFFFFF surface */
-    --popover-foreground: 228 10% 10%;
+    --popover: var(--card);
+    --popover-foreground: var(--foreground);
 
-    --primary: 249 79% 56%;           /* #5338E8 violet */
-    --primary-foreground: 0 0% 100%;  /* #FFFFFF */
+    --primary: 249.2 79.3% 56.5%;          /* violet */
+    --primary-foreground: 0 0% 100%;       /* on-violet */
 
-    --secondary: 43 20% 93%;          /* warm pill surface */
-    --secondary-foreground: 228 10% 10%;
+    --secondary: 230 12.5% 9.4%;           /* raised */
+    --secondary-foreground: var(--foreground);
 
-    --muted: 43 20% 93%;
-    --muted-foreground: 226 6% 39%;   /* #5E616B stone */
+    --muted: var(--secondary);
+    --muted-foreground: 227.1 8.2% 66.7%;  /* stone */
 
-    --accent: 252 100% 96%;           /* #EFEBFF violet-tint */
-    --accent-foreground: 250 71% 45%; /* #3B22C4 violet-dark */
+    --accent: 247.5 40.8% 19.2%;           /* violet-tint */
+    --accent-foreground: 249.4 100% 86.3%; /* violet-soft */
 
-    --destructive: 5 72% 37%;         /* #A3271B danger */
-    --destructive-foreground: 0 0% 100%;
+    --destructive: 4.8 100% 72.9%;         /* danger */
+    --destructive-foreground: 220 20% 2.9%;
 
-    --border: 42 16% 84%;             /* #DCD8CF line */
-    --input: 42 16% 84%;              /* #DCD8CF line */
-    --ring: 249 100% 74%;             /* #8B78FF focus ring */
+    --border: 226.2 10.1% 25.3%;           /* line */
+    --input: var(--border);
+    --ring: 249.3 100% 79.8%;              /* violet-text */
 
-
-    /* Extra semantic Nudge UI tokens (zero raw hex in components) */
-    --color-border-subtle: #ECEAE4;
-    --color-border-row: #F0EEE8;
-    --color-surface-warm: #FBFAF7;
-    --color-surface-hover: #FAF9F6;
-    --color-surface-nav: #F2F0EA;
-    --color-marker-text: #6B5200;
-    --color-marker-dot: #D9A000;
-    --color-marker-border: #E0B100;
-    --color-marker-bg-soft: #FFFCF0;
-    --color-violet-border-soft: #B9ACFF;
-    --color-violet-bg-soft: #FBFAFF;
-    --color-preview-bg: #12141B;
-    --color-preview-border: #262A38;
-    --color-preview-line: #333849;
-    --color-preview-text: #E6E7EC;
-    --color-preview-muted: #9A9EAD;
     /* Google's own logo colours, for the sign-in button only */
     --color-google-blue: #4285F4;
     --color-google-green: #34A853;
     --color-google-yellow: #FBBC05;
     --color-google-red: #EA4335;
-    --shadow-card: 0 4px 14px rgba(23, 24, 28, .07);
+  }
+
+  html {
+    color-scheme: dark;
   }
 
   * {
@@ -71,6 +56,35 @@
     @apply bg-background text-foreground font-sans antialiased;
     margin: 0;
   }
+
+  ::selection {
+    background: var(--color-violet);
+    color: var(--color-on-violet);
+  }
+}
+
+@layer components {
+  /* A square panel with a mark in each corner. The marks are on top, so rows inside can have a background. */
+  .panel {
+    position: relative;
+    border: 1px solid var(--color-line);
+    background: var(--color-surface);
+  }
+  .panel::after {
+    --mark: linear-gradient(var(--color-ink), var(--color-ink));
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: var(--mark) 0 0, var(--mark) 100% 0, var(--mark) 0 100%, var(--mark) 100% 100%;
+    background-size: 5px 5px;
+    background-repeat: no-repeat;
+  }
+
+  /* Text you can click, inside or beside other text. */
+  .text-link {
+    @apply text-foreground underline decoration-violet-text decoration-2 underline-offset-4 transition-colors duration-150 hover:text-violet-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -80,14 +94,4 @@
     animation: none !important;
     transition: none !important;
   }
-}
-
-.marker-highlight {
-  background: linear-gradient(
-    transparent 54%,
-    var(--color-marker) 54%,
-    var(--color-marker) 94%,
-    transparent 94%
-  );
-  padding: 0 4px;
 }

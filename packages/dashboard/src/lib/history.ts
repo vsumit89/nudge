@@ -26,9 +26,15 @@ export function requestHistory(req: RequestRecord): HistoryItem[] {
 
   req.runs.forEach((run, i) => {
     const name = req.runs.length > 1 ? `Run ${i + 1}` : 'Run';
+    if (run.status === 'awaiting_approval') {
+      items.push({ key: `${run.id}-approval`, label: `${name} is waiting for approval`, at: run.createdAt, tone: 'active' });
+    }
     if (run.startedAt) {
-      const by = i > 0 && run.triggeredBy ? ` by ${run.triggeredBy}` : '';
+      const by = run.approvedBy ? `, approved by ${run.approvedBy}` : i > 0 && run.triggeredBy ? ` by ${run.triggeredBy}` : '';
       items.push({ key: `${run.id}-start`, label: `${name} started${by}`, at: run.startedAt, tone: 'active' });
+    }
+    if (run.question) {
+      items.push({ key: `${run.id}-question`, label: `${name} is waiting for an answer`, at: run.question.askedAt, tone: 'active' });
     }
     const at = run.finishedAt;
     if (!at) return;

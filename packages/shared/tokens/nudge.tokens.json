@@ -2,26 +2,38 @@
   "color": {
     "$type": "color",
     "violet": { "$value": "#5338E8", "$description": "Actions by you or the agent" },
-    "violet-dark": { "$value": "#3B22C4" },
-    "violet-tint": { "$value": "#EFEBFF" },
-    "marker": { "$value": "#FFD43B", "$description": "Notes and pins" },
-    "marker-tint": { "$value": "#FFF4C7" },
-    "ink": { "$value": "#17181C" },
-    "stone": { "$value": "#5E616B" },
-    "line": { "$value": "#DCD8CF" },
-    "paper": { "$value": "#F7F5F0" },
-    "surface": { "$value": "#FFFFFF" },
-    "success": { "$value": "#0B6B4A" },
-    "success-tint": { "$value": "#E5F5EE" },
-    "danger": { "$value": "#A3271B" },
-    "danger-tint": { "$value": "#FDECEA" },
-    "code-text": { "$value": "#F7F5F0" },
-    "code-name": { "$value": "#B9ACFF" },
-    "code-value": { "$value": "#FFE48A" },
-    "code-bad": { "$value": "#FF9A8F" },
+    "violet-dark": { "$value": "#4329D0", "$description": "The same, pressed or hovered" },
+    "on-violet": { "$value": "#FFFFFF" },
+    "marker": { "$value": "#FFD43B", "$description": "Notes, pins, and work in progress" },
+    "on-marker": { "$value": "#060709" },
+    "violet-text": { "$value": "#A898FF" },
+    "violet-soft": { "$value": "#C4B9FF", "$description": "On violet-tint" },
+    "violet-tint": { "$value": "#221D45" },
+    "violet-wash": { "$value": "#100E1E", "$description": "The row or panel you picked" },
+    "violet-line": { "$value": "#3A3270" },
+    "ink": { "$value": "#ECEBF2" },
+    "stone": { "$value": "#A3A6B1" },
+    "faint": { "$value": "#7F828E" },
+    "paper": { "$value": "#060709" },
+    "surface": { "$value": "#0B0C0F" },
+    "raised": { "$value": "#15161B" },
+    "line": { "$value": "#3A3D47" },
+    "line-soft": { "$value": "#2E3039" },
+    "line-row": { "$value": "#1E2027" },
+    "marker-tint": { "$value": "#2B2410" },
+    "marker-line": { "$value": "#5A4A18" },
+    "success": { "$value": "#45D497" },
+    "success-tint": { "$value": "#0E2A1F" },
+    "danger": { "$value": "#FF8075" },
+    "danger-tint": { "$value": "#1A0F10" },
+    "danger-line": { "$value": "#5A2620" },
+    "code-text": { "$value": "{color.ink}" },
+    "code-name": { "$value": "{color.violet-soft}" },
+    "code-value": { "$value": "{color.marker}" },
+    "code-bad": { "$value": "{color.danger}" },
     "action": {
       "primary": { "$value": "{color.violet}" },
-      "primary-text": { "$value": "{color.surface}" }
+      "primary-text": { "$value": "{color.on-violet}" }
     },
     "text": {
       "primary": { "$value": "{color.ink}" },
@@ -31,9 +43,9 @@
   "font": {
     "family": {
       "$type": "fontFamily",
-      "display": { "$value": "'Bricolage Grotesque', Inter, sans-serif" },
-      "ui": { "$value": "Inter, system-ui, sans-serif" },
-      "code": { "$value": "'JetBrains Mono', ui-monospace, monospace" }
+      "display": { "$value": "Doto, 'IBM Plex Mono', monospace", "$description": "Big numbers and page titles only, 28px and up" },
+      "ui": { "$value": "'IBM Plex Sans', system-ui, sans-serif" },
+      "code": { "$value": "'IBM Plex Mono', ui-monospace, monospace" }
     },
     "size": {
       "$type": "fontSize",
@@ -43,14 +55,15 @@
       "lg": { "$value": "17px" },
       "xl": { "$value": "22px" },
       "2xl": { "$value": "32px" },
-      "3xl": { "$value": "48px" }
+      "3xl": { "$value": "56px" }
     },
     "weight": {
       "$type": "fontWeight",
       "regular": { "$value": 400 },
       "medium": { "$value": 500 },
       "semibold": { "$value": 600 },
-      "bold": { "$value": 700 }
+      "bold": { "$value": 700 },
+      "display": { "$value": 900 }
     }
   },
   "space": {
@@ -66,15 +79,17 @@
   },
   "radius": {
     "$type": "dimension",
-    "sm": { "$value": "3px" },
-    "md": { "$value": "4px" },
-    "lg": { "$value": "6px" },
-    "xl": { "$value": "8px" },
-    "pin": { "$value": "50% 50% 50% 4px", "$description": "The pin-and-bubble mark" }
+    "sm": { "$value": "0px" },
+    "md": { "$value": "0px" },
+    "lg": { "$value": "0px" },
+    "xl": { "$value": "0px" },
+    "pin": { "$value": "50% 50% 50% 3px", "$description": "The pin mark, the only round corner" }
   },
   "shadow": {
     "$type": "shadow",
-    "float": { "$value": "0 12px 32px rgba(0,0,0,.35)", "$description": "Only for things that float over the host app" }
+    "float": { "$value": "0 12px 32px rgba(0,0,0,.6)", "$description": "Only for things that float over the page" },
+    "press": { "$value": "4px 4px 0 #ECEBF2", "$description": "The main button's hard edge" },
+    "press-sm": { "$value": "3px 3px 0 #ECEBF2" }
   },
   "size": {
     "$type": "dimension",

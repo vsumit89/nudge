@@ -50,14 +50,14 @@ export function TokenImportDialog({
           </ul>
         )}
         {clashes.length > 0 && (
-          <p className="break-words rounded-md bg-marker-tint px-3 py-2 text-[13px] leading-relaxed text-marker-text">
+          <p className="break-words border border-marker-line bg-marker-tint px-3 py-2 text-[13px] leading-relaxed text-marker">
             {clashes.length === 1 ? '1 name has' : `${clashes.length} names have`} different values in different files. The last file&apos;s value is
             used: {clashes.slice(0, 5).join(', ')}
             {clashes.length > 5 && ` and ${clashes.length - 5} more`}.
           </p>
         )}
         {problems.length > 0 && (
-          <div className="break-words rounded-md bg-destructive-tint px-3 py-2 text-[13px] leading-relaxed text-destructive">
+          <div className="break-words border border-destructive-line bg-destructive-tint px-3 py-2 text-[13px] leading-relaxed text-destructive">
             <strong>Left out:</strong>
             <ul>
               {problems.map((p) => (
@@ -77,7 +77,7 @@ export function TokenImportDialog({
               Replace all
             </Button>
           )}
-          <Button size="sm" onClick={onAdd} disabled={busy}>
+          <Button size="sm" onClick={onAdd} busy={busy}>
             Add
           </Button>
         </DialogFooter>

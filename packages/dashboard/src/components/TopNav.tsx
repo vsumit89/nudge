@@ -1,88 +1,47 @@
-import { NavLink } from 'react-router-dom';
-import type { RepoRecord } from '@nudge/shared';
+import { NavLink, useMatch } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { Logo } from './Logo';
 import { UserMenu } from './UserMenu';
 
-interface TopNavProps {
-  repos: RepoRecord[];
-  activeRepoId: string;
-  onRepoChange: (repoId: string) => void;
-  showExtensionCta?: boolean;
-  onOpenExtensionGuide?: () => void;
-}
+const navClass = ({ isActive }: { isActive: boolean }) =>
+  cn(
+    'py-1 underline decoration-2 underline-offset-[6px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+    isActive
+      ? 'text-foreground decoration-violet-text'
+      : 'text-muted-foreground decoration-transparent hover:text-foreground hover:decoration-input'
+  );
 
-export function TopNav({
-  repos,
-  activeRepoId,
-  onRepoChange,
-  showExtensionCta = true,
-  onOpenExtensionGuide,
-}: TopNavProps) {
-  const navClass = ({ isActive }: { isActive: boolean }) =>
-    cn(
-      'rounded-md px-3.5 py-2 text-sm font-medium transition-all duration-150 active:scale-[0.97]',
-      isActive
-        ? 'bg-surface-nav text-foreground'
-        : 'text-muted-foreground hover:bg-surface-hover hover:text-foreground'
-    );
-
+export function TopNav({ onOpenExtensionGuide }: { onOpenExtensionGuide: () => void }) {
+  const onRequest = useMatch('/requests/:id') !== null;
   return (
-    <header className="sticky top-0 z-20 flex flex-wrap items-center gap-2 border-b border-border-subtle bg-card px-8 py-3 max-md:px-4">
-      <NavLink
-        to="/"
-        className="mr-5 text-foreground"
-      >
-        <Logo />
-      </NavLink>
+    <header className="sticky top-0 z-20 border-b border-line-soft bg-background">
+      <div className="mx-auto flex min-h-[60px] max-w-page flex-wrap items-center gap-x-8 gap-y-2 px-8 py-2.5 max-md:px-4">
+        <NavLink to="/" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <Logo />
+        </NavLink>
 
-      <nav className="flex items-center gap-1" aria-label="Primary">
-        <NavLink to="/" end className={navClass}>
-          Requests
-        </NavLink>
-        <NavLink to="/repos" className={navClass}>
-          Repos
-        </NavLink>
-        <NavLink to="/rules" className={navClass}>
-          Rules
-        </NavLink>
-        <NavLink to="/settings" className={navClass}>
-          Settings
-        </NavLink>
-      </nav>
+        <nav
+          className="flex items-center gap-6 font-mono text-sm max-md:order-last max-md:w-full max-md:gap-4 max-md:text-[13px]"
+          aria-label="Primary"
+        >
+          <NavLink to="/" end className={({ isActive }) => navClass({ isActive: isActive || onRequest })}>
+            Requests
+          </NavLink>
+          <NavLink to="/repos" className={navClass}>
+            Repos
+          </NavLink>
+          <NavLink to="/settings" className={navClass}>
+            Settings
+          </NavLink>
+        </nav>
 
-      <div className="ml-auto flex items-center gap-2.5">
-        {repos.length > 0 && (
-          <Select value={activeRepoId} onValueChange={onRepoChange}>
-            <SelectTrigger
-              aria-label="Active repository"
-              className="h-[38px] w-auto min-w-[140px] rounded-md font-mono text-[13px]"
-            >
-              <SelectValue placeholder="Select repo" />
-            </SelectTrigger>
-            <SelectContent>
-              {repos.map((r) => (
-                <SelectItem key={r.id} value={r.id} className="font-mono text-[13px]">
-                  {r.id}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-        {showExtensionCta && (
-          <Button size="sm" onClick={onOpenExtensionGuide}>
+        <div className="ml-auto flex items-center gap-4">
+          <Button size="sm" onClick={onOpenExtensionGuide} className="max-lg:hidden">
             Get the extension
           </Button>
-        )}
-        <UserMenu />
+          <UserMenu />
+        </div>
       </div>
     </header>
   );

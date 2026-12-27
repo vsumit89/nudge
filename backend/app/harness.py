@@ -29,18 +29,41 @@ class RunContext:
     branch: str
     pr_number: int | None
     notes: list[dict]  # rows of the notes table, in order
-    max_files: int
     model: str
+    rules: dict  # RepoRules in api-types.ts; app/scope.py knows how to apply them
+    agents_md: str  # '' when nobody has written one
+    # Where the code is. The first two are None for a repo that was only typed in.
+    code_host: str | None
+    connection_id: str | None
+    default_branch: str
+    # What the real agent also needs.
+    run_id: str = ""
+    page_path: str = ""
+    screenshot_key: str | None = None
+    tokens: list[dict] = field(default_factory=list)  # the repo's design tokens
+    previous_summary: str | None = None  # what the last finished run on this request did
+    # Where it left off, for a run that stopped for a question or a restart.
+    elapsed_sec: int = 0
+    base_sha: str | None = None
+    snapshot: bytes | None = None
+    loop_state: str | None = None
+    question: dict | None = None
+
+
+class WorkerError(Exception):
+    """Stops the run. The message is shown to people, so say what they can do about it."""
 
 
 class AgentHarness(Protocol):
     id: str
     name: str
+    steps: tuple[tuple[str, str], ...]  # what people see waiting before it starts: (key, label)
+    resumable: bool = False  # can carry on in another process, from what it saved
 
     def run(self, ctx: RunContext) -> AsyncIterator[HarnessEvent]: ...
 
 
-def _provider(id_, name, description, hint, status, models) -> dict:
+def _provider(id_, name, description, hint, status, models, sandbox=True) -> dict:
     return {
         "id": id_,
         "name": name,
@@ -48,17 +71,18 @@ def _provider(id_, name, description, hint, status, models) -> dict:
         "commandHint": hint,
         "status": status,
         "models": models,
-        "supportsLocalSandbox": True,
+        "supportsLocalSandbox": sandbox,
     }
 
 
 PROVIDERS = [
     _provider("simulated", "Simulated runner", "Streams realistic steps, diffs, checks, and preview updates so you can test the full product flow with zero setup.", "built-in simulator", "ready", ["nudge-sim-v1"]),
+    _provider("connection-test", "Connection test", "No AI. Always makes the same change to the RavenMail demo: in restore requests, Status moves left and Threats moves right. Opens a real pull request on GitHub, so you can see that everything is connected.", "one real pull request", "ready", [], sandbox=False),
     _provider("claude-code", "Claude Code", "Runs claude -p inside a warm Docker worktree with AGENTS.md and design tokens.", "claude -p --output-format stream-json", "planned", ["Claude Sonnet", "Claude Opus", "Claude Haiku"]),
     _provider("codex-cli", "Codex CLI", "Runs OpenAI Codex CLI headless in workspace-write sandbox mode.", "codex exec --sandbox workspace-write", "planned", ["Codex", "GPT-5"]),
     _provider("gemini-cli", "Gemini CLI", "Runs Gemini CLI headless against the checked-out worktree.", "gemini -p", "planned", ["Gemini Pro", "Gemini Flash"]),
     _provider("opencode", "OpenCode", "Provider-agnostic open-source coding agent harness (MIT).", "opencode run", "planned", ["Any configured model"]),
-    _provider("custom", "Custom Nudge harness", "Plug in your own internal worker loop over the same HarnessEvent stream.", "custom adapter", "planned", ["Custom"]),
+    _provider("custom", "Nudge agent", "A real agent. Works on your code in a locked-down Docker sandbox, follows your rules, runs lint and types, asks when a note is unclear, and opens a pull request. Your code is sent to the model's host.", "opencode in docker", "ready", ["deepseekv4.1-flash-1214", "glm5.3-flash", "glm5.3"]),
 ]
 
 STEP_SECONDS = 0.8  # real time per simulated step; tests set it to 0
@@ -74,11 +98,11 @@ def _files(n: int) -> str:
     return f"{n} {'file' if n == 1 else 'files'}"
 
 
-def triage(notes: list[dict], max_files: int) -> dict:
-    """A keyword heuristic, until an LLM does this."""
-    if len(notes) <= 6 and not any(_TOO_BIG.search(n["text"]) for n in notes):
+def triage(notes: list[dict], max_files: int | None) -> dict:
+    """A keyword heuristic, until an LLM does this. Without a limit, nothing is too big."""
+    if max_files is None or len(notes) <= 6 and not any(_TOO_BIG.search(n["text"]) for n in notes):
         touched = {(n["source"] or "").split(":")[0] for n in notes}
-        return {"verdict": "fix", "estimatedFiles": max(1, min(max_files, len(touched)))}
+        return {"verdict": "fix", "estimatedFiles": max(1, min(max_files or len(touched), len(touched)))}
     estimated = max(max_files + 3, 8)
     return {
         "verdict": "needs_human",
@@ -133,6 +157,15 @@ class SimulatedHarness:
 
     id = "simulated"
     name = "Simulated runner"
+    steps = (
+        ("sandbox", "Sandbox ready from warm image"),
+        ("agents", "Read AGENTS.md and design tokens"),
+        ("files", "Opened files from the source map"),
+        ("edit", "Edited files"),
+        ("checks", "Lint and typecheck passed"),
+        ("visual", "Screenshot and compare with your notes"),
+        ("pr", "Open pull request"),
+    )
 
     async def run(self, ctx: RunContext) -> AsyncIterator[HarnessEvent]:
         first_file = (ctx.notes[0]["source"] or "src/billing/PlanCard.tsx").split(":")[0].split("/")[-1]
@@ -146,7 +179,7 @@ class SimulatedHarness:
         await asyncio.sleep(STEP_SECONDS)
         yield HarnessEvent("step_done", "Read AGENTS.md and design tokens", "agents", 13)
 
-        verdict = triage(ctx.notes, ctx.max_files)
+        verdict = triage(ctx.notes, ctx.rules["limits"]["maxFiles"])
         if verdict["verdict"] == "needs_human":
             yield HarnessEvent("needs_human", verdict["reason"], "triage", 15, {"triage": verdict})
             return
@@ -179,7 +212,8 @@ class SimulatedHarness:
         yield HarnessEvent("step_start", "Open pull request", "pr", 118)
         await asyncio.sleep(STEP_SECONDS)
         n = len(ctx.notes)
-        usage = {"tokensIn": 38400 + n * 4200, "tokensOut": 8900 + n * 1400, "costUsd": round(0.19 + n * 0.08, 2)}
+        usage = {"tokensIn": 38400 + n * 4200, "tokensOut": 8900 + n * 1400, "cost": round(0.19 + n * 0.08, 2)}
+        usage["currency"] = "USD"
         yield HarnessEvent("usage", "Token usage recorded", data=usage)
 
         pr = ctx.pr_number or 2290 + ctx.request_number
@@ -203,6 +237,8 @@ class SimulatedHarness:
 class PlannedHarness:
     """Stands in for a provider that isn't connected yet."""
 
+    steps = SimulatedHarness.steps
+
     def __init__(self, id_: str, name: str):
         self.id, self.name = id_, name
 
@@ -210,10 +246,3 @@ class PlannedHarness:
         yield HarnessEvent("log", f"{self.name} isn't connected yet, using the simulated runner instead.")
         async for event in SimulatedHarness().run(ctx):
             yield event
-
-
-def harness_for(provider: str) -> AgentHarness:
-    meta = next((p for p in PROVIDERS if p["id"] == provider), None)
-    if meta is None or meta["status"] == "ready":
-        return SimulatedHarness()
-    return PlannedHarness(meta["id"], meta["name"])

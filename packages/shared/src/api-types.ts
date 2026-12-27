@@ -7,6 +7,8 @@ import type { RunStatus } from './run-states.js';
 export type NotePayload = z.infer<typeof NoteSchema>;
 export type TokenChangePayload = z.infer<typeof TokenChangeSchema>;
 
+export type Currency = 'USD' | 'INR';
+
 export type RepoStatus = 'ready' | 'setting_up' | 'not_set_up';
 
 export interface RepoSetupStep {
@@ -21,11 +23,12 @@ export interface RepoSetupStep {
 export interface RepoRules {
   allowedPaths: string[];
   blockedPaths: string[];
+  /** Null is no limit. */
   limits: {
-    maxFiles: number;
-    maxLines: number;
-    maxTries: number;
-    maxMinutes: number;
+    maxFiles: number | null;
+    maxLines: number | null;
+    maxTries: number | null;
+    maxMinutes: number | null;
   };
   checks: {
     id: string;
@@ -39,7 +42,6 @@ export interface RepoRules {
     agentModel: string;
     workerProvider: HarnessProviderId;
   };
-  agentsMdPreview: string;
 }
 
 export interface RepoRecord {
@@ -50,7 +52,8 @@ export interface RepoRecord {
   codeHost: string | null;
   /** Whether the running site has source labels, as the extension last saw it. Null until it has looked. */
   sourceLabels: { found: boolean; page: string; checkedAt: string } | null;
-  agentsMdFound: boolean;
+  /** What the agent is told about this repo, in Markdown. Empty until someone writes it. */
+  agentsMd: string;
   status: RepoStatus;
   setupSteps: RepoSetupStep[];
   rules: RepoRules;
@@ -111,15 +114,94 @@ export interface RunRecord {
   checks: CheckResult[];
   tokensIn: number;
   tokensOut: number;
-  costUsd: number;
+  /** In `currency`: what the model's host charges in. Never converted. */
+  cost: number;
+  currency?: Currency;
+  /** False when a model call had no known price, so cost is too low. */
+  costKnown: boolean;
+  /** Set while the agent waits for an answer. */
+  question?: RunQuestion;
   elapsedSec: number;
+  /** When elapsedSec was counted. Only while the agent works; see runSeconds(). */
+  elapsedAt?: string;
   error?: string;
   startedAt?: string;
   finishedAt?: string;
   /** Who started this run, when a person did. */
   triggeredBy?: string;
+  /** Who let it start, when a Requester asked for it. */
+  approvedBy?: string;
   createdAt: string;
   events: RunEventRecord[];
+}
+
+export interface RunQuestion {
+  id: string;
+  text: string;
+  /** Answers to pick from. People can always write their own. */
+  options: string[];
+  askedAt: string;
+}
+
+/** One line of the agent's chat. */
+export type RunMessage = { position: number; modelCallId: number | null; at: string } & (
+  | { role: 'user'; text: string; /** Nudge wrote it, not a person. */ auto?: boolean; answerTo?: string; by?: string; images?: string[] }
+  | { role: 'ai'; text: string; reasoning?: string }
+  | { role: 'tool_call'; callId: string; name: string; args: Record<string, unknown> }
+  | { role: 'tool_result'; callId: string; ok: boolean; text: string }
+);
+
+export interface ModelCallRecord {
+  id: number;
+  model: string;
+  /** Includes tokensCached. */
+  tokensIn: number;
+  tokensCached: number;
+  /** Includes tokensReasoning. */
+  tokensOut: number;
+  tokensReasoning: number;
+  /** In `currency`, as the model's host charges it. Null when the price isn't known. */
+  cost: number | null;
+  currency: Currency | null;
+  /** The price may have changed since it was last checked. */
+  estimated: boolean;
+  durationMs: number | null;
+  finishReason: string | null;
+}
+
+/** GET /v1/runs/:id/messages */
+export interface RunMessagesResponse {
+  messages: RunMessage[];
+  modelCalls: ModelCallRecord[];
+}
+
+/** One thing that happened in the sandbox. */
+export interface SandboxEvent {
+  position: number;
+  kind:
+    | 'created'
+    | 'code_loaded'
+    | 'install'
+    | 'network_off'
+    | 'command'
+    | 'file_changed'
+    | 'change_undone'
+    | 'check'
+    | 'removed';
+  callId: string | null;
+  /** The command, or the file. */
+  detail: string;
+  exitCode: number | null;
+  output: string;
+  truncated: boolean;
+  /** Null while it's still going. */
+  durationMs: number | null;
+  at: string;
+}
+
+/** GET /v1/runs/:id/sandbox */
+export interface SandboxEventsResponse {
+  events: SandboxEvent[];
 }
 
 export interface StoredNote {
@@ -185,8 +267,10 @@ export interface WorkspaceSettings {
     onEveryRun: boolean;
   };
   budget: {
-    monthlyLimitUsd: number;
-    usedThisMonthUsd: number;
+    monthlyLimit: number;
+    /** The limit only counts costs in this currency. */
+    currency: Currency;
+    usedThisMonth: Partial<Record<Currency, number>>;
     pauseAtLimit: boolean;
   };
   defaultWorkerProvider: HarnessProviderId;

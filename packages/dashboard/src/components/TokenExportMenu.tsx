@@ -8,7 +8,7 @@ export function TokenExportMenu({ tokens, name }: { tokens: Token[]; name: strin
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm">
+        <Button variant="outline">
           <Download className="h-4 w-4" aria-hidden="true" />
           Export
         </Button>

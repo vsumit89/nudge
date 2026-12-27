@@ -13,6 +13,7 @@
     "db:up": "docker compose -f backend/docker-compose.yml up -d --wait",
     "db:migrate": "uv run --directory backend python -m app.migrate",
     "dev:api": "uv run --directory backend uvicorn app.main:app --reload --reload-dir app --port 4000 --timeout-graceful-shutdown 2",
+    "lint:api": "uvx ruff@0.17.8 check backend",
     "test:api": "uv run --directory backend pytest -q",
     "test:source": "npm test -w @nudge/source",
     "test:extension": "npm test -w @nudge/extension",

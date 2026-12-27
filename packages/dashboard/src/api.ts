@@ -12,7 +12,7 @@ import type {
   RawToken,
 } from '@nudge/shared';
 
-const API_BASE = '/api';
+export const API_BASE = '/api';
 
 export class ApiError extends Error {
   constructor(
@@ -67,6 +67,14 @@ export const api = {
   removeMember: (id: string) => requestJson<void>(`/v1/members/${id}`, { method: 'DELETE' }),
   cancelInvite: (id: string) => requestJson<void>(`/v1/members/invites/${id}`, { method: 'DELETE' }),
   cancelRun: (id: string) => requestJson<void>(`/v1/runs/${id}/cancel`, { method: 'POST' }),
+  /** Fails with 409 if someone else answered first. */
+  answerRun: (id: string, questionId: string, text: string) =>
+    requestJson<{ requestId: string; runId: string }>(`/v1/runs/${id}/answer`, {
+      method: 'POST',
+      body: JSON.stringify({ questionId, text }),
+    }),
+  /** Starts a run a Requester asked for. Reviewers and Admins only. */
+  approveRun: (id: string) => requestJson<{ requestId: string; runId: string }>(`/v1/runs/${id}/approve`, { method: 'POST' }),
   getRepos: () => requestJson<{ repos: RepoRecord[] }>('/v1/repos'),
   getCodeHosts: () => requestJson<{ hosts: CodeHostInfo[] }>('/v1/code-hosts'),
   createRepo: (payload: {
@@ -80,7 +88,7 @@ export const api = {
     }),
   updateRepoSetup: (
     repoId: string,
-    payload: { stepId: 'github_app' | 'agents_md' | 'staging_url'; done: boolean; value?: string }
+    payload: { stepId: 'github_app' | 'staging_url'; done: boolean; value?: string }
   ) =>
     requestJson<RepoRecord>(`/v1/repos/${repoId}/setup`, {
       method: 'PATCH',
@@ -91,11 +99,17 @@ export const api = {
     repoId: string,
     payload: { tokens: RawToken[]; baseId?: string; kind?: 'json' | 'css'; fileName?: string }
   ) => requestJson<void>(`/v1/repos/${repoId}/tokens`, { method: 'PUT', body: JSON.stringify(payload) }),
-  updateRules: (repoId: string, rules: Partial<RepoRecord['rules']>) =>
+  /** agentsMdBefore is the text it was changed from, so nobody's writing is overwritten. */
+  updateRules: (
+    repoId: string,
+    rules: Partial<RepoRecord['rules']> & { agentsMd?: string; agentsMdBefore?: string }
+  ) =>
     requestJson<RepoRecord>(`/v1/repos/${repoId}/rules`, {
       method: 'PATCH',
       body: JSON.stringify(rules),
     }),
+  /** The AGENTS.md that's in the repo itself. Null if it has none. */
+  getAgentsMdFile: (repoId: string) => requestJson<{ text: string | null }>(`/v1/repos/${repoId}/agents-md-file`),
   getRequests: (repoId: string, filter: 'all' | 'needs_review' | 'mine') => {
     const params = new URLSearchParams();
     if (repoId) params.set('repo', repoId);

@@ -54,6 +54,7 @@ class Settings:
     database_url: str
     cookie_secure: bool
     github: GithubSettings | None
+    max_sandboxes: int
 
 
 def load_settings() -> Settings:
@@ -67,6 +68,7 @@ def load_settings() -> Settings:
         database_url=_required("DATABASE_URL"),
         cookie_secure=os.environ.get("COOKIE_SECURE", "false").lower() == "true",
         github=_github(dashboard_url),
+        max_sandboxes=int(os.environ.get("MAX_SANDBOXES") or 2),
     )
 
 

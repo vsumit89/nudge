@@ -1,40 +1,16 @@
 import { groupTokens, parseTokens, TokenParseError, type RawToken, type Token, type TokenGroup } from '@nudge/shared';
 
-export const GROUPS: { id: TokenGroup; label: string; words: RegExp }[] = [
-  { id: 'color', label: 'Colours', words: /^colou?rs?$/i },
-  { id: 'gradient', label: 'Gradients', words: /^gradients?$/i },
-  { id: 'space', label: 'Spacing', words: /^(space|spacing|gap)$/i },
-  { id: 'font', label: 'Type sizes', words: /^(text|font|fs|size)$/i },
-  { id: 'radius', label: 'Corners', words: /^(radius|rounded|radii)$/i },
-  { id: 'shadow', label: 'Shadows', words: /^(shadow|elevation)s?$/i },
-  { id: 'other', label: 'Other', words: /^$/ },
+export const GROUPS: { id: TokenGroup; label: string; one: string; /** The CSS property it's mostly used for. */ property: string; text: string }[] = [
+  { id: 'color', label: 'Colours', one: 'Colour', property: 'background-color', text: 'text-marker' },
+  { id: 'gradient', label: 'Gradients', one: 'Gradient', property: 'background', text: 'text-marker' },
+  { id: 'space', label: 'Spacing', one: 'Spacing', property: 'padding', text: 'text-violet-soft' },
+  { id: 'font', label: 'Type sizes', one: 'Type size', property: 'font-size', text: 'text-success' },
+  { id: 'radius', label: 'Corners', one: 'Corner', property: 'border-radius', text: 'text-foreground' },
+  { id: 'shadow', label: 'Shadows', one: 'Shadow', property: 'box-shadow', text: 'text-foreground' },
+  { id: 'other', label: 'Other', one: 'Other', property: '', text: 'text-muted-foreground' },
 ];
 
-const GENERAL = 'General';
-
-/** 'sidebar-text-primary' is in Sidebar, 'color-violet-600' in Violet. */
-function familyOf(token: Token): string {
-  const parts = token.name.split('-').filter(Boolean);
-  const { words } = GROUPS.find((g) => g.id === token.group)!;
-  if (parts.length > 1 && words.test(parts[0])) parts.shift(); // it only repeats the group's name
-  if (parts.length < 2) return GENERAL;
-  const spaced = parts[0].replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
-  return spaced[0].toUpperCase() + spaced.slice(1);
-}
-
-/** Tokens that share the start of their name, in file order. Ones on their own go last, together. */
-export function inFamilies(tokens: Token[]): [string, Token[]][] {
-  const families = new Map<string, Token[]>();
-  for (const t of tokens) families.set(familyOf(t), [...(families.get(familyOf(t)) ?? []), t]);
-  const general = families.get(GENERAL) ?? [];
-  families.delete(GENERAL);
-  for (const [name, list] of families) {
-    if (list.length > 1) continue;
-    general.push(...list);
-    families.delete(name);
-  }
-  return general.length ? [...families, [GENERAL, general]] : [...families];
-}
+export const groupOf = (token: Pick<Token, 'group'>) => GROUPS.find((g) => g.id === token.group)!;
 
 /** The two ways a value can point at another token: {color.ink} and var(--color-ink). */
 const pointers = (name: string) => [`{${name.replace(/-/g, '.')}}`, `var(--${name})`];

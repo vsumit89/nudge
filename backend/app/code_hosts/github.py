@@ -8,19 +8,22 @@ GitHub, through the Nudge GitHub App. It uses two kinds of credentials:
 """
 
 import time
-from collections.abc import Mapping
+from base64 import b64encode
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import httpx
 import jwt
 
-from app.code_hosts.base import Access, CodeHostError, HostRepo
+from app.code_hosts.base import Access, CodeHostError, FileChange, HostRepo, PullRequest
 from app.config import GithubSettings, settings
 
 API = "https://api.github.com"
 HEADERS = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
 MAX_PAGES = 10  # of 100
+MAX_DOWNLOAD = 300_000_000  # bytes, compressed
 
 
 def _app() -> GithubSettings:
@@ -74,8 +77,49 @@ async def _installation_token(installation_id: str, repo: str, permissions: dict
             json={"repositories": [repo.split("/")[1]], "permissions": permissions},
         )
     if res.status_code != 201:
-        raise CodeHostError(f"installation token refused: {res.status_code}")
+        raise _refused(f"getting access to {repo}", res)
     return res.json()["token"]
+
+
+def _refused(doing: str, res: httpx.Response) -> CodeHostError:
+    try:
+        said = res.json()
+        why = said.get("message", "")
+        # The useful part of a "Validation Failed" is in here: objects with a message or a code, or plain text.
+        details = [e if isinstance(e, str) else e.get("message") or e.get("code") for e in said.get("errors") or []]
+        if any(details):
+            why += f" ({'; '.join(d for d in details if d)})"
+    except (ValueError, AttributeError, TypeError):
+        why = ""
+    return CodeHostError(f"GitHub refused {doing}: {res.status_code} {why}".strip())
+
+
+@asynccontextmanager
+async def _as_app(installation_id: str, repo: str, permissions: dict[str, str]) -> AsyncIterator[httpx.AsyncClient]:
+    token = await _installation_token(installation_id, repo, permissions)
+    async with _client(base_url=API, headers={**HEADERS, "Authorization": f"Bearer {token}"}) as client:
+        yield client
+
+
+async def _head(client: httpx.AsyncClient, repo: str, branch: str) -> str | None:
+    res = await _send(client, "GET", f"/repos/{repo}/git/ref/heads/{quote(branch)}")
+    if res.status_code == 404:
+        return None
+    if res.status_code != 200:
+        raise _refused(f"looking for {branch}", res)
+    return res.json()["object"]["sha"]
+
+
+async def _ensure_branch(client: httpx.AsyncClient, repo: str, branch: str, base: str) -> None:
+    if await _head(client, repo, branch):
+        return
+    res = await _send(client, "GET", f"/repos/{repo}/git/ref/heads/{quote(base)}")
+    if res.status_code != 200:
+        raise _refused(f"reading {base}", res)
+    new = {"ref": f"refs/heads/{branch}", "sha": res.json()["object"]["sha"]}
+    res = await _send(client, "POST", f"/repos/{repo}/git/refs", json=new)
+    if res.status_code != 201:
+        raise _refused(f"creating {branch}", res)
 
 
 async def _user_token(code: str) -> str:
@@ -141,17 +185,110 @@ class Github:
                 access.append(Access(str(inst["id"]), inst["account"]["login"], writable))
         return access
 
-    async def read_file(self, connection_id: str, repo: str, path: str) -> str | None:
-        token = await _installation_token(connection_id, repo, {"contents": "read"})
-        async with _client(base_url=API, headers=HEADERS) as client:
+    async def read_file(self, connection_id: str, repo: str, path: str, *, ref: str | None = None) -> str | None:
+        async with _as_app(connection_id, repo, {"contents": "read"}) as client:
             res = await _send(
                 client,
                 "GET",
-                f"/repos/{repo}/contents/{path}",
-                headers={"Accept": "application/vnd.github.raw+json", "Authorization": f"Bearer {token}"},
+                f"/repos/{repo}/contents/{quote(path)}",
+                headers={"Accept": "application/vnd.github.raw+json"},
+                params={"ref": ref} if ref else None,
             )
         if res.status_code == 404:
             return None
         if res.status_code != 200:
-            raise CodeHostError(f"reading {path} said {res.status_code}")
-        return res.text
+            raise _refused(f"reading {path}", res)
+        try:
+            return res.content.decode()
+        except UnicodeDecodeError as e:
+            raise CodeHostError(f"{path} isn't a text file") from e
+
+    async def commit_file(
+        self, connection_id: str, repo: str, *, branch: str, base: str, path: str, text: str, message: str
+    ) -> None:
+        async with _as_app(connection_id, repo, {"contents": "write"}) as client:
+            await _ensure_branch(client, repo, branch, base)
+            url = f"/repos/{repo}/contents/{quote(path)}"
+            now = await _send(client, "GET", url, params={"ref": branch})
+            if now.status_code not in (200, 404):
+                raise _refused(f"reading {path}", now)
+            body = {"message": message, "content": b64encode(text.encode()).decode(), "branch": branch}
+            if now.status_code == 200:
+                body["sha"] = now.json()["sha"]  # says which version we're replacing
+            res = await _send(client, "PUT", url, json=body)
+            if res.status_code not in (200, 201):
+                raise _refused(f"committing {path}", res)
+
+    async def head(self, connection_id: str, repo: str, branch: str) -> str | None:
+        async with _as_app(connection_id, repo, {"contents": "read"}) as client:
+            return await _head(client, repo, branch)
+
+    async def download(self, connection_id: str, repo: str, sha: str) -> bytes:
+        async with _as_app(connection_id, repo, {"contents": "read"}) as client:
+            data = bytearray()
+            try:
+                # GitHub answers with a redirect to a short-lived link; httpx drops our token on the way there.
+                async with client.stream("GET", f"/repos/{repo}/tarball/{sha}", follow_redirects=True, timeout=120) as res:
+                    if res.status_code != 200:
+                        await res.aread()
+                        raise _refused(f"downloading {repo}", res)
+                    async for chunk in res.aiter_bytes():
+                        data += chunk
+                        if len(data) > MAX_DOWNLOAD:
+                            raise CodeHostError(f"{repo} is larger than 300 MB, which is too big for a sandbox")
+            except httpx.HTTPError as e:
+                raise CodeHostError(f"couldn't download {repo}: {type(e).__name__}") from e
+            return bytes(data)
+
+    async def commit_files(
+        self, connection_id: str, repo: str, *, branch: str, parent: str, files: list[FileChange], message: str
+    ) -> None:
+        async with _as_app(connection_id, repo, {"contents": "write"}) as client:
+            git = f"/repos/{repo}/git"
+
+            async def call(method: str, url: str, doing: str, **kwargs) -> dict:
+                res = await _send(client, method, f"{git}/{url}", timeout=60, **kwargs)
+                if res.status_code not in (200, 201):
+                    raise _refused(doing, res)
+                return res.json()
+
+            old_tree = (await call("GET", f"commits/{parent}", "reading the starting commit"))["tree"]["sha"]
+            tree = [
+                {"path": path, "mode": "100644", "type": "blob", "sha": None}
+                if text is None
+                else {"path": path, "mode": mode, "type": "blob", "content": text}
+                for path, mode, text in files
+            ]
+            body = {"base_tree": old_tree, "tree": tree}
+            new_tree = (await call("POST", "trees", "saving the files", json=body))["sha"]
+            head = await _head(client, repo, branch)
+            if head and head != parent:
+                now = await call("GET", f"commits/{head}", f"reading {branch}")
+                if now["tree"]["sha"] == new_tree:
+                    return  # an interrupted run got this far already
+                raise CodeHostError(f"{branch} has new commits since this run started. Re-run to work on top of them")
+            body = {"message": message, "tree": new_tree, "parents": [parent]}
+            commit = (await call("POST", "commits", "committing", json=body))["sha"]
+            if head:
+                await call("PATCH", f"refs/heads/{quote(branch)}", f"updating {branch}", json={"sha": commit})
+            else:
+                new = {"ref": f"refs/heads/{branch}", "sha": commit}
+                await call("POST", "refs", f"creating {branch}", json=new)
+
+    async def open_pull(
+        self, connection_id: str, repo: str, *, branch: str, base: str, title: str, body: str
+    ) -> PullRequest:
+        # Without contents:read, GitHub can't see a private repo's branches and refuses the pull request.
+        async with _as_app(connection_id, repo, {"contents": "read", "pull_requests": "write"}) as client:
+            url = f"/repos/{repo}/pulls"
+            res = await _send(
+                client, "GET", url, params={"head": f"{repo.split('/')[0]}:{branch}", "base": base, "state": "open"}
+            )
+            if res.status_code != 200:
+                raise _refused("looking for pull requests", res)
+            if res.json():
+                return PullRequest(res.json()[0]["number"], res.json()[0]["html_url"])
+            res = await _send(client, "POST", url, json={"title": title, "head": branch, "base": base, "body": body})
+            if res.status_code != 201:
+                raise _refused("opening the pull request", res)
+            return PullRequest(res.json()["number"], res.json()["html_url"])

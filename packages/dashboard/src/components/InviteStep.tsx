@@ -10,8 +10,8 @@ export function InviteStep({ onDone }: { onDone: () => void }) {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="font-display text-2xl font-bold tracking-tight">Add your team</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <h1 className="font-display text-4xl font-black leading-none">Add your team</h1>
+        <p className="mt-2.5 text-[15px] leading-relaxed text-muted-foreground">
           We don&apos;t send emails yet. Ask them to sign in with Google using this address, and
           they&apos;ll see your invite.
         </p>
@@ -25,7 +25,7 @@ export function InviteStep({ onDone }: { onDone: () => void }) {
             <li key={invite.id} className="flex animate-card-in items-center gap-2">
               <Check className="h-4 w-4 flex-none text-success" aria-hidden="true" />
               <span className="flex-1 truncate">{invite.email}</span>
-              <span className="text-muted-foreground">{invite.role}</span>
+              <span className="font-mono text-xs text-muted-foreground">{invite.role}</span>
             </li>
           ))}
         </ul>

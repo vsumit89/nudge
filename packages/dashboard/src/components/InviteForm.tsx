@@ -38,7 +38,7 @@ export function InviteForm({ onInvited }: { onInvited: (invite: PendingInvite) =
           required
         />
         <RoleSelect value={role} onChange={setRole} label="Role for the new member" />
-        <Button type="submit" variant="dark" size="sm" disabled={busy}>
+        <Button type="submit" variant="inverse" size="sm" className="h-10" busy={busy}>
           Add
         </Button>
       </div>
